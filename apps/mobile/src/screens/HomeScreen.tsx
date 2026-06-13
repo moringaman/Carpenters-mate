@@ -1,0 +1,166 @@
+import React from "react";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  SafeAreaView,
+  ScrollView,
+} from "react-native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+
+import { BoxSashTemplate } from "../templates/BoxSashTemplate";
+import { BookcaseTemplate } from "../templates/BookcaseTemplate";
+import { CabinetTemplate } from "../templates/CabinetTemplate";
+import { PanelDoorTemplate } from "../templates/PanelDoorTemplate";
+import { BaseTemplate } from "../types";
+import { colors, shadows } from "../theme";
+
+type RootStackParamList = {
+  Home: undefined;
+  Editor: { template: BaseTemplate };
+  Result: any;
+};
+
+type Props = {
+  navigation: NativeStackNavigationProp<RootStackParamList, "Home">;
+};
+
+const templates: BaseTemplate[] = [BoxSashTemplate, BookcaseTemplate, CabinetTemplate, PanelDoorTemplate];
+
+export default function HomeScreen({ navigation }: Props) {
+  return (
+    <SafeAreaView style={styles.container}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <Text style={styles.title}>TimberScale</Text>
+          <Text style={styles.subtitle}>Parametric Cut Lists</Text>
+          <View style={styles.divider} />
+        </View>
+
+        <Text style={styles.sectionTitle}>Select a Template</Text>
+
+        {templates.map((template) => (
+          <TouchableOpacity
+            key={template.id}
+            style={styles.card}
+            activeOpacity={0.7}
+            onPress={() => navigation.navigate("Editor", { template })}
+          >
+            <View style={styles.cardIcon}>
+              <Text style={styles.cardIconText}>
+                {template.id.includes("sash") ? "🪟" : template.id.includes("bookcase") ? "📚" : template.id.includes("cabinet") ? "🗄️" : "🚪"}
+              </Text>
+            </View>
+            <View style={styles.cardContent}>
+              <Text style={styles.cardTitle}>{template.name}</Text>
+              <Text style={styles.cardDesc}>{template.description}</Text>
+              <View style={styles.cardMeta}>
+                <Text style={styles.cardMetaText}>
+                  {template.inputs.length} parameters
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.cardArrow}>→</Text>
+          </TouchableOpacity>
+        ))}
+
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>
+            Choose a template to generate your cut list
+          </Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  content: { padding: 20, paddingTop: 16 },
+  header: { marginBottom: 24 },
+  title: { 
+    fontSize: 36, 
+    fontWeight: "800", 
+    color: colors.accent,
+    letterSpacing: -1,
+  },
+  subtitle: { 
+    fontSize: 16, 
+    color: colors.textSecondary, 
+    marginTop: 4,
+    marginBottom: 16,
+  },
+  divider: {
+    height: 4,
+    width: 60,
+    backgroundColor: colors.primary,
+    borderRadius: 2,
+  },
+  sectionTitle: { 
+    fontSize: 13, 
+    fontWeight: "700", 
+    color: colors.textLight, 
+    marginBottom: 16, 
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    ...shadows.card,
+  },
+  cardIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 12,
+    backgroundColor: colors.backgroundWarm,
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 16,
+  },
+  cardIconText: { fontSize: 28 },
+  cardContent: { flex: 1 },
+  cardTitle: { 
+    fontSize: 18, 
+    fontWeight: "700", 
+    color: colors.text,
+    marginBottom: 4,
+  },
+  cardDesc: { 
+    fontSize: 14, 
+    color: colors.textSecondary, 
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  cardMeta: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.backgroundWarm,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  cardMetaText: { 
+    fontSize: 12, 
+    color: colors.textSecondary,
+    fontWeight: "500",
+  },
+  cardArrow: {
+    fontSize: 20,
+    color: colors.primary,
+    fontWeight: "600",
+    marginLeft: 8,
+  },
+  footer: { marginTop: 24, alignItems: "center" },
+  footerText: { 
+    fontSize: 14, 
+    color: colors.textLight,
+    textAlign: "center",
+  },
+});
