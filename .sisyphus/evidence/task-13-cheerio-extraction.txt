@@ -1,0 +1,26 @@
+Task 13 — Cheerio-first scraper with Puppeteer fallback
+Date: 2026-06-13
+
+Files created:
+  apps/api/src/scraper/scraper.types.ts       — ScrapedProduct interface
+  apps/api/src/scraper/cheerio.scraper.ts     — axios + cheerio, 30s timeout
+  apps/api/src/scraper/puppeteer.scraper.ts   — puppeteer verbatim, 60s timeout
+  apps/api/src/scraper/scraper.orchestrator.ts — cheerio-first, falls back to puppeteer if 0 products
+  apps/api/src/scraper/scraper.module.ts      — NestJS module exporting ScraperOrchestrator
+
+Orchestrator flow:
+  1. Tries CheerioScraper.scrape(url)
+  2. If result.length === 0 → logs "Cheerio returned 0 products, falling back to Puppeteer" → tries PuppeteerScraper
+  3. Logs "Scraper used: Cheerio — N products" or "Scraper used: Puppeteer — N products"
+
+CheerioScraper selectors:
+  container:    .col-xs-3.has-rrp
+  name/type:    .title a (text)
+  productUrl:   .title a (href attr)
+  price:        [data-price-amount] (data-price-amount attr, parseFloat)
+  quickCode:    .productid (text, stripped of "Quick Code:")
+  size:         regex (\d+(?:\.\d+)?\s*mm) from name, fallback 'Standard'
+  priceUnit:    '' (empty, matches existing entity behaviour)
+
+Build verification:
+  pnpm --filter @carpenters-mate/api build → exit 0 (nest build succeeded)

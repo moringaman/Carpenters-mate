@@ -1,0 +1,33 @@
+TASK-15: Scraper Contract Tests
+================================
+Date: 2026-06-13
+
+Command: pnpm --filter @carpenters-mate/api test -- scraper.contract
+
+Result: PASS
+
+  CheerioScraper
+    ✓ extracts products with correct shape
+    ✓ returns empty array when no matching elements
+  ScraperOrchestrator
+    ✓ falls back to Puppeteer when Cheerio returns 0 products
+    ✓ uses Cheerio without calling Puppeteer when Cheerio returns products
+  ScraperService — upsert and availability
+    ✓ upsert by quickCode updates price without duplicating
+    ✓ sets isAvailable to false for products absent from latest scrape
+
+Test Suites: 1 passed, 1 total
+Tests:       6 passed, 6 total
+Time:        2.081 s
+
+Files created:
+  apps/api/src/scraper/scraper.contract.spec.ts
+  apps/api/src/scraper/scraper.service.ts
+  apps/api/src/scraper/scraper.module.ts (updated)
+
+Notes:
+  - Tests 1-2: CheerioScraper unit tests — axios mocked via jest.mock('axios')
+  - Tests 3-4: ScraperOrchestrator unit tests — spied on class instances
+  - Tests 5-6: ScraperService DB tests — TypeORM + better-sqlite3 in-memory
+  - better-sqlite3 native bindings built via: node-gyp rebuild (from pnpm virtual store)
+  - Fixture HTML matches Savoy's .col-xs-3.has-rrp structure exactly

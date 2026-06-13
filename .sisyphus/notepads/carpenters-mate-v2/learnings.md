@@ -85,3 +85,26 @@ T10: [DESIGNER] Theme architecture
 - `pnpm --filter @carpenters-mate/api build` succeeds, dist/ created with compiled JS
 - timber-api/ directory no longer exists
 - Evidence saved to .sisyphus/evidence/task-3-nest-build.txt
+
+## T13/T14 Scraper Refactor + Transactional Upsert (2026-06-13)
+- Created apps/api/src/scraper/ module: scraper.types.ts, cheerio.scraper.ts, puppeteer.scraper.ts, scraper.orchestrator.ts, scraper.module.ts
+- ScraperOrchestrator: cheerio-first → if 0 products → warn + fall back to Puppeteer
+- CheerioScraper: axios (30s timeout) + cheerio load() — same selectors as puppeteer page.evaluate
+- PuppeteerScraper: verbatim extraction from old timber.service.ts (60s timeout)
+- timber.service.ts: removed direct puppeteer, injected ScraperOrchestrator via DI
+- saveTimberProducts: replaced delete-then-save with entityManager.transaction() upsert on quickCode
+- Soft-delete: products absent from scrape → isAvailable = false (never deleted)
+- @InjectEntityManager() from @nestjs/typeorm to inject TypeORM EntityManager
+- timber.module.ts imports ScraperModule to provide ScraperOrchestrator
+- Build: pnpm --filter @carpenters-mate/api build → exit 0
+- Evidence: .sisyphus/evidence/task-13-cheerio-extraction.txt, task-14-rollback-safety.txt
+
+## T15 Scraper Contract Tests (2026-06-13)
+- Created apps/api/src/scraper/scraper.contract.spec.ts with 6 tests
+- T13 partial: dot-notation files already existed (cheerio.scraper.ts, puppeteer.scraper.ts, scraper.orchestrator.ts, scraper.types.ts, scraper.module.ts)
+- Added scraper.service.ts with upsertProducts() method (replaces delete-then-save pattern)
+- DB tests use better-sqlite3 in-memory via TypeOrmModule.forRoot({ type: 'better-sqlite3', database: ':memory:', synchronize: true })
+- GOTCHA: better-sqlite3 native bindings need manual build. Python 3.14 removed distutils — must install node-gyp globally (npm install -g node-gyp) then run node-gyp rebuild in the pnpm virtual store: node_modules/.pnpm/better-sqlite3@12.10.0/node_modules/better-sqlite3/
+- jest.mocked(axios.get).mockResolvedValue() pattern works cleanly with Jest 29 + jest.mock('axios')
+- Orchestrator fallback tests: spy on class instance methods directly (not the module)
+- Evidence: .sisyphus/evidence/task-15-contract-tests-pass.txt

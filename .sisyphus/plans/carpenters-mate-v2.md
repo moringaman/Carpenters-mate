@@ -917,7 +917,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `design: define theme interface and token consumption architecture`
   - Files: `apps/mobile/src/theme.ts`
 
-- [ ] 11. Configure Railway Postgres + connection string
+- [x] 11. Configure Railway Postgres + connection string
 
   **What to do**:
   - Create Postgres database on Railway (can be done via Railway CLI or dashboard)
@@ -982,7 +982,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `chore: configure Railway Postgres connection`
   - Files: `apps/api/.env.example`, `apps/api/package.json`, `apps/api/.gitignore`
 
-- [ ] 12. Migrate TypeORM config from SQLite → Postgres
+- [x] 12. Migrate TypeORM config from SQLite → Postgres
 
   **What to do**:
   - Update `apps/api/src/app.module.ts`: TypeORM `DataSourceOptions` from `sqlite` → `postgres`
@@ -1052,7 +1052,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `refactor: migrate TypeORM from SQLite to PostgreSQL`
   - Files: `apps/api/src/app.module.ts`, `apps/api/src/timber/timber.entity.ts`, `apps/api/package.json`
 
-- [ ] 13. Refactor scraper to cheerio-first with Puppeteer fallback
+- [x] 13. Refactor scraper to cheerio-first with Puppeteer fallback
 
   **What to do**:
   - Create `apps/api/src/scraper/scraper.module.ts` (new NestJS module)
@@ -1122,7 +1122,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `refactor: cheerio-first scraper with Puppeteer fallback`
   - Files: `apps/api/src/scraper/`, `apps/api/src/timber/timber.module.ts`, `apps/api/src/timber/timber.service.ts`
 
-- [ ] 14. Implement transactional upsert in scraper
+- [x] 14. Implement transactional upsert in scraper
 
   **What to do**:
   - Replace `repository.delete({ category })` + `repository.save()` with transactional upsert
@@ -1197,7 +1197,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `fix: implement transactional upsert in scraper to prevent data loss`
   - Files: `apps/api/src/timber/timber.service.ts`, `apps/api/src/timber/timber.entity.ts`
 
-- [ ] 15. Scraper contract tests — TDD
+- [x] 15. Scraper contract tests — TDD
 
   **What to do**:
   - Create `apps/api/src/scraper/scraper.contract.spec.ts`
@@ -1270,7 +1270,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `test: add scraper contract tests with transaction safety validation`
   - Files: `apps/api/src/scraper/scraper.contract.spec.ts`, test fixtures
 
-- [ ] 16. Create geometry-engine package structure
+- [x] 16. Create geometry-engine package structure
 
   **What to do**:
   - Create `packages/geometry-engine/` with `package.json` (name: `@carpenters-mate/geometry-engine`)
@@ -1340,7 +1340,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `chore: scaffold geometry-engine workspace package`
   - Files: `packages/geometry-engine/`
 
-- [ ] 17. Define Template.build() interface — TDD
+- [x] 17. Define Template.build() interface — TDD
 
   **What to do**:
   - Create `packages/geometry-engine/src/Template.ts`
@@ -1420,7 +1420,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat: define Template.build() interface with contract tests`
   - Files: `packages/geometry-engine/src/Template.ts`, `packages/geometry-engine/src/__tests__/template.contract.spec.ts`
 
-- [ ] 18. Create pricing-engine package structure
+- [x] 18. Create pricing-engine package structure
 
   **What to do**:
   - Create `packages/pricing-engine/` with `package.json` (name: `@carpenters-mate/pricing-engine`)
@@ -1478,7 +1478,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `chore: scaffold pricing-engine workspace package`
   - Files: `packages/pricing-engine/`
 
-- [ ] 19. [DESIGNER] Design component library — catalog of all components with states
+- [x] 19. [DESIGNER] Design component library — catalog of all components with states
 
   **What to do**:
   - Design a full component catalog spec document for the mobile app:
@@ -1541,7 +1541,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `design: specify component library catalog with all states`
   - Files: component spec document
 
-- [ ] 20. [DESIGNER] Design Editor screen layout — wireframe + annotated SVG preview spec
+- [x] 20. [DESIGNER] Design Editor screen layout — wireframe + annotated SVG preview spec
 
   **What to do**:
   - Design the Editor screen UX:

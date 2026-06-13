@@ -1,0 +1,7 @@
+    "pg": "^8.21.0",
+--- app.module.ts type ---
+      type: 'postgres',
+--- .env.example exists ---
+/Users/leonduffus/Documents/DEV/carpenters-mate/apps/api/.env.example
+--- build succeeded ---
+/Users/leonduffus/Documents/DEV/carpenters-mate/apps/api/dist/main.js

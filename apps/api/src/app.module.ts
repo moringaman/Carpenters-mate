@@ -4,16 +4,20 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { TimberModule } from './timber/timber.module';
-import { Timber } from './timber/timber.entity';
 
 @Module({
   imports: [
     ScheduleModule.forRoot(),
     TypeOrmModule.forRoot({
-      type: 'sqlite',
-      database: 'timber.db',
-      entities: [Timber],
+      type: 'postgres',
+      url: process.env.DATABASE_URL,
+      ssl:
+        process.env.NODE_ENV === 'production'
+          ? { rejectUnauthorized: false }
+          : false,
+      entities: [__dirname + '/**/*.entity{.ts,.js}'],
       synchronize: true,
+      logging: process.env.NODE_ENV !== 'production',
     }),
     TimberModule,
   ],

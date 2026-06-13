@@ -1,0 +1,1 @@
+Component catalog spec created at apps/mobile/docs/component-catalog.md

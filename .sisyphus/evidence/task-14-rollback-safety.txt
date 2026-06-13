@@ -1,0 +1,42 @@
+Task 14 — Transactional upsert (eliminating delete-then-save data-loss risk)
+Date: 2026-06-13
+
+File updated:
+  apps/api/src/timber/timber.service.ts
+
+Old pattern (data-loss risk):
+  await this.timberRepository.delete({ category });  // DELETE all rows
+  await this.timberRepository.save(timberEntities);  // INSERT — if this fails, data is gone
+
+New pattern (transactional upsert):
+  await this.entityManager.transaction(async (manager) => {
+    const existing = await manager.find(Timber, { where: { category } });
+    const existingMap = new Map(existing.map(e => [e.quickCode, e]));
+    const seenCodes = new Set<string>();
+    for (const product of products) {
+      seenCodes.add(product.quickCode);
+      const entity = existingMap.get(product.quickCode) ?? manager.create(Timber);
+      Object.assign(entity, { ...product, category, isAvailable: true });
+      await manager.save(Timber, entity);
+    }
+    for (const [code, entity] of existingMap) {
+      if (!seenCodes.has(code)) {
+        await manager.save(Timber, { ...entity, isAvailable: false });
+      }
+    }
+  });
+
+Upsert key: quickCode (unique product identifier from Savoy Timber)
+Soft-delete: products not seen in latest scrape have isAvailable set to false (not deleted)
+Atomicity: entire save is wrapped in a single transaction — partial failure rolls back completely
+
+EntityManager injection:
+  @InjectEntityManager() private readonly entityManager: EntityManager
+  (from @nestjs/typeorm + typeorm)
+
+timber.module.ts updated:
+  imports: [TypeOrmModule.forFeature([Timber]), ScraperModule]
+  ScraperOrchestrator now injected into TimberService via DI
+
+Build verification:
+  pnpm --filter @carpenters-mate/api build → exit 0 (nest build succeeded)

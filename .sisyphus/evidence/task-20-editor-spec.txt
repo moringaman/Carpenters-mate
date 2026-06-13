@@ -1,0 +1,1 @@
+Editor screen layout spec created at apps/mobile/docs/editor-screen-spec.md

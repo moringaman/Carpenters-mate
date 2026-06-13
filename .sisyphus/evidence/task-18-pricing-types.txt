@@ -1,0 +1,40 @@
+# Task 18: Pricing Engine Types Scaffold - Evidence
+
+## Deliverables Completed
+
+### 1. packages/pricing-engine/package.json
+✓ Created with name: @carpenters-mate/pricing-engine
+✓ Version: 0.0.1
+✓ Dependencies: @carpenters-mate/shared-types (workspace:*)
+✓ DevDependencies: jest, ts-jest, @types/jest, typescript
+
+### 2. packages/pricing-engine/tsconfig.json
+✓ Created with proper path mappings for shared-types
+✓ Configured for ES2020 target with strict mode
+✓ Includes declaration and source maps
+
+### 3. packages/pricing-engine/src/types.ts
+✓ Exports Supplier interface with fetchPrices method
+✓ Exports PricedPart interface with pricing details
+✓ Exports PricedBuildResult extending BuildResult
+✓ All types properly typed with no unused imports
+
+### 4. packages/pricing-engine/src/index.ts
+✓ Re-exports all types from types.ts
+
+### 5. packages/pricing-engine/src/suppliers/
+✓ Directory created for Wave 5 implementation
+
+## Verification
+
+### TypeScript Compilation
+✓ pnpm --filter @carpenters-mate/pricing-engine exec tsc --noEmit
+  Result: No errors, no warnings
+
+### Package Structure
+✓ All required files created
+✓ Proper workspace integration with pnpm
+✓ Path mappings configured correctly
+
+## Timestamp
+Generated: 2026-06-13

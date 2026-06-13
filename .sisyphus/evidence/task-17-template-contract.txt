@@ -1,0 +1,39 @@
+TASK 17: Template Interface & Contract Tests
+==============================================
+
+EVIDENCE: Template interface defined with 4 contract tests
+
+Files Created:
+- packages/geometry-engine/src/Template.ts
+- packages/geometry-engine/src/__tests__/template.contract.spec.ts
+- packages/geometry-engine/src/index.ts
+
+Template Interface:
+-------------------
+export interface Template {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly inputs: TemplateInput[];
+  readonly selects?: TemplateSelect[];
+  readonly defaults: Record<string, number>;
+  build(inputs: Record<string, number>, selects: Record<string, string>): BuildResult;
+}
+
+Contract Tests (4 total):
+1. ✅ build() returns BuildResult with non-empty cutList
+2. ✅ build() returns glass with positive dimensions
+3. ✅ build() returns weights with positive totalWeight
+4. ✅ build() throws on negative H input
+
+MockTemplate Implementation:
+- Implements Template interface fully
+- Validates inputs (H must be positive)
+- Returns valid BuildResult structure
+- All tests passing
+
+RESULT: ✅ PASS
+- Interface contract defined
+- 4 contract tests implemented
+- MockTemplate passes all tests
+- Ready for concrete template implementations

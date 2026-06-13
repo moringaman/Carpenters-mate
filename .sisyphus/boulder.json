@@ -27,6 +27,15 @@
       "agent": "Sisyphus-Junior",
       "category": "quick",
       "updated_at": "2026-06-13T09:39:12.900Z"
+    },
+    "todo:11": {
+      "task_key": "todo:11",
+      "task_label": "11",
+      "task_title": "Configure Railway Postgres + connection string",
+      "session_id": "ses_13f86dcf6ffe9DQyiVQRzF1ViI",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-06-13T10:14:39.824Z"
     }
   }
 }

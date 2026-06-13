@@ -1,0 +1,27 @@
+TASK 16: Geometry Engine Jest Configuration
+=============================================
+
+EVIDENCE: Jest tests pass for @carpenters-mate/geometry-engine
+
+Command: pnpm --filter @carpenters-mate/geometry-engine test
+
+Output:
+-------
+PASS src/__tests__/template.contract.spec.ts
+  Template contract
+    ✓ build() returns BuildResult with non-empty cutList (1 ms)
+    ✓ build() returns glass with positive dimensions
+    ✓ build() returns weights with positive totalWeight
+    ✓ build() throws on negative H input (2 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       4 passed, 4 total
+Snapshots:   0 total
+Time:        0.496 s
+Ran all test suites.
+
+RESULT: ✅ PASS
+- Jest configured and working
+- ts-jest preset active
+- All 4 contract tests passing
+- No errors or warnings
