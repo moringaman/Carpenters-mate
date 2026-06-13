@@ -1,0 +1,31 @@
+Task 31: Helmet + Rate Limiting + ApiKeyGuard — Evidence
+=========================================================
+Date: 2026-06-13
+
+DEPENDENCIES INSTALLED
+----------------------
+- @nestjs/throttler (prod)
+- helmet (prod)
+- @types/helmet (dev)
+
+TESTS
+-----
+PASS apps/api/src/auth/api-key.guard.spec.ts
+  ApiKeyGuard
+    ✓ allows request with valid API key
+    ✓ throws 401 when API key is missing
+    ✓ throws 401 when API key is wrong
+    ✓ bypasses auth for health endpoints
+
+Tests: 4 passed, 4 total
+
+BUILD
+-----
+`pnpm --filter @carpenters-mate/api build` → exit 0 (nest build, no errors)
+
+FILES CREATED/MODIFIED
+-----------------------
+- apps/api/src/main.ts            — added helmet() and ALLOWED_ORIGINS env
+- apps/api/src/app.module.ts      — added ThrottlerModule (100 req/60s) + ThrottlerGuard + ApiKeyGuard global providers
+- apps/api/src/auth/api-key.guard.ts      — ApiKeyGuard with health bypass
+- apps/api/src/auth/api-key.guard.spec.ts — 4 unit tests (TDD)

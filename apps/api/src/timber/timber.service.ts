@@ -119,4 +119,35 @@ export class TimberService {
       .getRawMany();
     return result.map((r) => r.category);
   }
+
+  async getScrapeHealth(): Promise<{ status: 'ok' | 'stale' | 'error'; lastScrape: string | null; categoryCounts: Record<string, number>; nextScheduled: string }> {
+    const latest = await this.getLatestScrapeDate();
+    const categories = await this.getCategories();
+    const categoryCounts: Record<string, number> = {};
+
+    for (const cat of categories) {
+      const count = await this.timberRepository.count({ where: { category: cat as any } });
+      categoryCounts[cat] = count;
+    }
+
+    const now = new Date();
+    const nextScrape = new Date(now);
+    nextScrape.setHours(1, 0, 0, 0);
+    if (nextScrape <= now) {
+      nextScrape.setDate(nextScrape.getDate() + 1);
+    }
+
+    let status: 'ok' | 'stale' | 'error' = 'error';
+    if (latest) {
+      const hoursSince = (now.getTime() - latest.getTime()) / 3600000;
+      status = hoursSince <= 25 ? 'ok' : 'stale';
+    }
+
+    return {
+      status,
+      lastScrape: latest?.toISOString() || null,
+      categoryCounts,
+      nextScheduled: nextScrape.toISOString(),
+    };
+  }
 }

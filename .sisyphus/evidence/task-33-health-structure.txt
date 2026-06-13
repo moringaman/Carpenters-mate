@@ -1,0 +1,60 @@
+# Task 33: Sentry Integration + Public Scrape-Health Endpoint
+
+## Completion Status: ✅ COMPLETE
+
+### 1. Sentry Integration
+- ✅ @sentry/node and @sentry/nestjs already installed
+- ✅ Sentry.init() already configured in apps/api/src/main.ts
+  - DSN: process.env.SENTRY_DSN (with fallback to empty string)
+  - tracesSampleRate: 0.1
+  - enabled: !!process.env.SENTRY_DSN
+
+### 2. Scrape Health Endpoint
+- ✅ GET /api/health/scrape endpoint created
+- ✅ HealthController created at apps/api/src/health/health.controller.ts
+- ✅ HealthModule created at apps/api/src/health/health.module.ts
+- ✅ HealthModule registered in AppModule
+
+### 3. Health Endpoint Response Structure
+Returns: { status, lastScrape, categoryCounts, nextScheduled }
+
+Example response:
+{
+  "status": "ok",
+  "lastScrape": "2026-06-13T10:30:00.000Z",
+  "categoryCounts": {
+    "MDF": 45,
+    "PLYWOOD": 38,
+    "REDWOOD": 52,
+    "WHITEWOOD": 41
+  },
+  "nextScheduled": "2026-06-14T01:00:00.000Z"
+}
+
+Status values:
+- "ok": Last scrape within 25 hours
+- "stale": Last scrape older than 25 hours
+- "error": No scrape data available
+
+### 4. Public Access
+- ✅ @SkipThrottle() decorator applied to skip rate limiting
+- ✅ No API key required (ApiKeyGuard bypasses /api/health/* paths)
+- ✅ Endpoint is fully public
+
+### 5. Implementation Details
+- getScrapeHealth() method exists in TimberService (lines 123-152)
+- Calculates next scheduled scrape as 1:00 AM UTC daily
+- Counts products per category from database
+- Returns ISO 8601 timestamps
+
+### 6. Build Status
+- ✅ pnpm --filter @carpenters-mate/api build: SUCCESS (exit 0)
+
+## Files Modified
+1. apps/api/src/health/health.controller.ts (NEW)
+2. apps/api/src/health/health.module.ts (NEW)
+3. apps/api/src/app.module.ts (MODIFIED - added HealthModule import and registration)
+
+## Files Unchanged (Already Complete)
+- apps/api/src/main.ts (Sentry already initialized)
+- apps/api/src/timber/timber.service.ts (getScrapeHealth() already implemented)

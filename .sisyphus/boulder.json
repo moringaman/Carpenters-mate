@@ -36,6 +36,15 @@
       "agent": "Sisyphus-Junior",
       "category": "quick",
       "updated_at": "2026-06-13T10:14:39.824Z"
+    },
+    "todo:21": {
+      "task_key": "todo:21",
+      "task_label": "21",
+      "task_title": "BoxSashWindow geometry — RED tests",
+      "session_id": "ses_13efc88c2ffeHVgKDCabzZYd0V",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-06-13T12:45:56.281Z"
     }
   }
 }

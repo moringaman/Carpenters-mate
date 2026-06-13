@@ -1602,7 +1602,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `design: specify Editor screen layout with annotated SVG preview`
   - Files: Editor screen spec document
 
-- [ ] 21. BoxSashWindow geometry — RED tests
+- [x] 21. BoxSashWindow geometry — RED tests
 
   **What to do**:
   - Create `packages/geometry-engine/src/templates/BoxSashWindow.spec.ts`
@@ -1666,7 +1666,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `test(geometry): add RED tests for BoxSashWindow template`
   - Files: `packages/geometry-engine/src/templates/BoxSashWindow.spec.ts`
 
-- [ ] 22. BoxSashWindow geometry — GREEN implementation
+- [x] 22. BoxSashWindow geometry — GREEN implementation
 
   **What to do**:
   - Create `packages/geometry-engine/src/templates/BoxSashWindow.ts`
@@ -1738,7 +1738,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(geometry): implement BoxSashWindow template (TDD GREEN)`
   - Files: `packages/geometry-engine/src/templates/BoxSashWindow.ts`
 
-- [ ] 23. Bookcase geometry — RED tests
+- [x] 23. Bookcase geometry — RED tests
 
   **What to do**:
   - Create `packages/geometry-engine/src/templates/Bookcase.spec.ts`
@@ -1793,7 +1793,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `test(geometry): add RED tests for Bookcase template`
   - Files: `packages/geometry-engine/src/templates/Bookcase.spec.ts`
 
-- [ ] 24. Bookcase geometry — GREEN implementation
+- [x] 24. Bookcase geometry — GREEN implementation
 
   **What to do**:
   - Create `packages/geometry-engine/src/templates/Bookcase.ts`
@@ -1846,7 +1846,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(geometry): implement Bookcase template (TDD GREEN)`
   - Files: `packages/geometry-engine/src/templates/Bookcase.ts`
 
-- [ ] 25. Cabinet geometry — RED tests
+- [x] 25. Cabinet geometry — RED tests
 
   **What to do**:
   - Create `packages/geometry-engine/src/templates/Cabinet.spec.ts`
@@ -1900,7 +1900,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `test(geometry): add RED tests for Cabinet template`
   - Files: `packages/geometry-engine/src/templates/Cabinet.spec.ts`
 
-- [ ] 26. Cabinet geometry — GREEN implementation
+- [x] 26. Cabinet geometry — GREEN implementation
 
   **What to do**:
   - Create `packages/geometry-engine/src/templates/Cabinet.ts`
@@ -1951,7 +1951,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(geometry): implement Cabinet template (TDD GREEN)`
   - Files: `packages/geometry-engine/src/templates/Cabinet.ts`
 
-- [ ] 27. PanelDoor geometry — RED tests
+- [x] 27. PanelDoor geometry — RED tests
 
   **What to do**:
   - Create `packages/geometry-engine/src/templates/PanelDoor.spec.ts`
@@ -2003,7 +2003,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `test(geometry): add RED tests for PanelDoor template`
   - Files: `packages/geometry-engine/src/templates/PanelDoor.spec.ts`
 
-- [ ] 28. PanelDoor geometry — GREEN implementation
+- [x] 28. PanelDoor geometry — GREEN implementation
 
   **What to do**:
   - Create `packages/geometry-engine/src/templates/PanelDoor.ts`
@@ -2053,7 +2053,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(geometry): implement PanelDoor template (TDD GREEN)`
   - Files: `packages/geometry-engine/src/templates/PanelDoor.ts`
 
-- [ ] 29. Property-based tests for dimension invariants
+- [x] 29. Property-based tests for dimension invariants
 
   **What to do**:
   - Create `packages/geometry-engine/src/__tests__/invariants.spec.ts`
@@ -2125,7 +2125,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `test(geometry): add property-based invariant tests across all templates`
   - Files: `packages/geometry-engine/src/__tests__/invariants.spec.ts`
 
-- [ ] 30. Implement Helmet + throttler in NestJS
+- [x] 30. Implement Helmet + throttler in NestJS
 
   **What to do**:
   - Install `@nestjs/throttler` and `helmet` in `apps/api`
@@ -2195,7 +2195,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(api): add Helmet security headers, rate limiting, and CORS`
   - Files: `apps/api/src/main.ts`, `apps/api/src/app.module.ts`, `apps/api/package.json`
 
-- [ ] 31. Implement API key auth guard — TDD
+- [x] 31. Implement API key auth guard — TDD
 
   **What to do**:
   - **RED phase**: Write failing tests for `ApiKeyGuard`:
@@ -2274,7 +2274,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(api): add API key authentication guard (TDD)`
   - Files: `apps/api/src/auth/`, `apps/api/src/app.module.ts`
 
-- [ ] 32. Add Sentry error tracking to NestJS
+- [x] 32. Add Sentry error tracking to NestJS
 
   **What to do**:
   - Install `@sentry/node` and `@sentry/nestjs` in `apps/api`
@@ -2339,7 +2339,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(api): integrate Sentry error tracking`
   - Files: `apps/api/src/main.ts`, `apps/api/src/app.module.ts`, `apps/api/package.json`
 
-- [ ] 33. Add scrape-health endpoint
+- [x] 33. Add scrape-health endpoint
 
   **What to do**:
   - Add `GET /api/health/scrape` endpoint to `timber.controller.ts` (or a new `health.controller.ts`)
@@ -2407,7 +2407,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(api): add public scrape-health endpoint with status logic`
   - Files: `apps/api/src/timber/timber.controller.ts`, `apps/api/src/timber/timber.service.ts`, test file
 
-- [ ] 34. [DESIGNER] Design Result screen — tabs + progressive disclosure layout
+- [x] 34. [DESIGNER] Design Result screen — tabs + progressive disclosure layout
 
   **What to do**:
   - Design the Result screen UX:
@@ -2468,7 +2468,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `design: specify Result screen with tabs and progressive disclosure`
   - Files: Result screen spec document
 
-- [ ] 35. [DESIGNER] Design tablet-responsive layout variant
+- [x] 35. [DESIGNER] Design tablet-responsive layout variant
 
   **What to do**:
   - Design the tablet layout adaptation (targeting iPad ~1024×768 and larger):

@@ -1,0 +1,27 @@
+Task 22: BoxSashWindow Template - Green Tests
+==============================================
+
+Test Run: 2026-06-13 10:28 UTC
+Command: pnpm --filter @carpenters-mate/geometry-engine test -- BoxSashWindow
+
+PASS src/templates/BoxSashWindow.spec.ts
+  BoxSashWindow
+    ✓ has id box-sash (1 ms)
+    ✓ returns ≥10 cut parts
+    ✓ all parts have positive dimensions (1 ms)
+    ✓ glass has positive dimensions
+    ✓ totalWeight > 0
+    ✓ counterweightPerSide = totalWeight/2
+    ✓ throws on H=0 (3 ms)
+    ✓ throws on W=0
+
+Test Suites: 1 passed, 1 total
+Tests:       8 passed, 8 total
+Snapshots:   0 total
+Time:        0.503 s
+
+Deliverables:
+✓ packages/geometry-engine/src/templates/BoxSashWindow.spec.ts
+✓ packages/geometry-engine/src/templates/BoxSashWindow.ts
+✓ BoxSashWindow exported from packages/geometry-engine/src/index.ts
+✓ All tests passing
