@@ -1,0 +1,1 @@
+- The components in apps/mobile/src/screens and apps/mobile/src/components are currently broken because they use the old theme structure (e.g., colors.primary as a string instead of an object). They will need to be updated to use the new design tokens.

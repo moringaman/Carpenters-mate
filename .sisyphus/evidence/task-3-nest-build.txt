@@ -1,0 +1,71 @@
+# Task 3: Move timber-api to apps/api - Build Evidence
+
+## Verification Checklist
+
+✅ apps/api/ exists with all original timber-api files
+- Confirmed: ls -la apps/api/ shows api directory with all files
+
+✅ apps/api/package.json name is "@carpenters-mate/api"
+- Confirmed: grep "name" apps/api/package.json shows "@carpenters-mate/api"
+
+✅ apps/api/tsconfig.json configured correctly
+- Confirmed: tsconfig.json has proper compilerOptions and include/exclude
+
+✅ pnpm install succeeds and apps/api/node_modules is populated
+- Confirmed: pnpm install completed successfully
+- Confirmed: ls -la apps/api/node_modules shows 667 directories
+
+✅ `pnpm --filter @carpenters-mate/api build` succeeds
+- Build output: Successfully compiled with nest build
+- dist/ directory created with compiled JavaScript files
+
+## Build Output
+
+```
+> @carpenters-mate/api@0.0.1 build /Users/leonduffus/Documents/DEV/carpenters-mate/apps/api
+> nest build
+
+PNPM_BUILD_SUCCESS
+```
+
+## Dist Directory Contents
+
+```
+total 128
+drwxr-xr-x@ 19 leonduffus  staff   608 Jun 13 10:38 .
+drwxr-xr-x@ 21 leonduffus  staff   672 Jun 13 10:38 ..
+-rw-r--r--@  1 leonduffus  staff   225 Jun 13 10:38 app.controller.d.ts
+-rw-r--r--@  1 leonduffus  staff   256 Jun 13 10:38 app.controller.d.ts.map
+-rw-r--r--@  1 leonduffus  staff  1611 Jun 13 10:38 app.controller.js
+-rw-r--r--@  1 leonduffus  staff   433 Jun 13 10:38 app.controller.js.map
+-rw-r--r--@  1 leonduffus  staff    75 Jun 13 10:38 app.module.d.ts
+-rw-r--r--@  1 leonduffus  staff   134 Jun 13 10:38 app.module.d.ts.map
+-rw-r--r--@  1 leonduffus  staff  1678 Jun 13 10:38 app.module.js
+-rw-r--r--@  1 leonduffus  staff   577 Jun 13 10:38 app.module.js.map
+-rw-r--r--@  1 leonduffus  staff   101 Jun 13 10:38 app.service.d.ts
+-rw-r--r--@  1 leonduffus  staff   158 Jun 13 10:38 app.service.d.ts.map
+-rw-r--r--@  1 leonduffus  staff   981 Jun 13 10:38 app.service.js
+-rw-r--r--@  1 leonduffus  staff   278 Jun 13 10:38 app.service.js.map
+-rw-r--r--@  1 leonduffus  staff    45 Jun 13 10:38 main.d.ts
+-rw-r--r--@  1 leonduffus  staff   102 Jun 13 10:38 main.d.ts.map
+-rw-r--r--@  1 leonduffus  staff   488 Jun 13 10:38 main.js
+-rw-r--r--@  1 leonduffus  staff   421 Jun 13 10:38 main.js.map
+drwxr-xr-x@ 19 leonduffus  staff   608 Jun 13 10:38 timber
+```
+
+✅ timber-api/ directory no longer exists
+- Confirmed: timber-api/ has been moved to apps/api/
+
+## Changes Made
+
+1. Created apps/ directory
+2. Moved timber-api/ to apps/api/
+3. Updated apps/api/package.json:
+   - Changed "name" from "timber-api" to "@carpenters-mate/api"
+4. Updated apps/api/tsconfig.json:
+   - Added proper compilerOptions configuration
+   - Added include/exclude arrays
+   - Configured rootDir, outDir, and lib settings
+   - Enabled experimentalDecorators and emitDecoratorMetadata
+
+## Task Status: COMPLETE ✅

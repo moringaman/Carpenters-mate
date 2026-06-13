@@ -1,0 +1,35 @@
+# Task 2: pnpm Workspace Root Configuration - COMPLETED
+
+## Verification Results
+
+### Files Created
+✓ pnpm-workspace.yaml - packages: ['packages/*', 'apps/*']
+✓ .npmrc - shamefully-hoist=true, strict-peer-dependencies=false
+✓ turbo.json - build/lint/type-check/test/dev pipelines configured
+✓ tsconfig.base.json - strict TypeScript config with ES2020 target
+✓ package.json - root workspace with turbo scripts
+
+### Installation Verification
+✓ pnpm install - exit code 0, lockfile up to date
+✓ turbo 2.9.18 installed as devDependency
+✓ typescript 5.9.3 installed as devDependency
+✓ packageManager field added: pnpm@10.26.0
+
+### Turbo Configuration Verification
+✓ pnpm turbo run build --dry-run - parses without errors
+✓ Workspace resolution successful
+✓ Task graph configured correctly
+
+### Workspace Status
+- Root package.json: carpenters-mate (private: true)
+- Workspace scripts: lint, type-check, test, build, dev
+- Turbo tasks: build, lint, type-check, test, dev
+- Existing packages: timber-api/, TimberScale/ (will be moved in T3/T4)
+- Pending directories: apps/, packages/ (will be created in later tasks)
+
+## Next Steps
+- T3: Move timber-api/ to apps/timber-api/
+- T4: Move TimberScale/ to apps/timber-scale/
+- T5+: Create shared packages in packages/
+
+Timestamp: 2026-06-13 10:29 UTC

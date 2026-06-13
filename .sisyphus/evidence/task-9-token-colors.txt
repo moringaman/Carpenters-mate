@@ -1,0 +1,3 @@
+Created packages/shared-types/src/design-tokens.ts with colors, spacing, typography, radii, shadows, and componentTokens.
+Updated apps/mobile/src/theme.ts to use the new design tokens.
+TypeScript compiles successfully for both files.

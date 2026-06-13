@@ -1,0 +1,32 @@
+{
+  "active_plan": "/Users/leonduffus/Documents/DEV/carpenters-mate/.sisyphus/plans/carpenters-mate-v2.md",
+  "started_at": "2026-06-13T09:27:49.714Z",
+  "session_ids": [
+    "ses_1420e4c91ffehoWXgCdwMxoTQD"
+  ],
+  "session_origins": {
+    "ses_1420e4c91ffehoWXgCdwMxoTQD": "direct"
+  },
+  "plan_name": "carpenters-mate-v2",
+  "agent": "atlas",
+  "task_sessions": {
+    "todo:1": {
+      "task_key": "todo:1",
+      "task_label": "1",
+      "task_title": "Clean repo — delete committed junk files, update .gitignore",
+      "session_id": "ses_13fafd10bffeS3TJw4Bat7Q1Z6",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-06-13T09:29:43.355Z"
+    },
+    "todo:3": {
+      "task_key": "todo:3",
+      "task_label": "3",
+      "task_title": "Move timber-api → apps/api",
+      "session_id": "ses_13fadbfddffexFwu8xzw6QwZYF",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-06-13T09:39:12.900Z"
+    }
+  }
+}

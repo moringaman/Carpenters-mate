@@ -1,0 +1,86 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  Index,
+} from 'typeorm';
+
+export enum TimberCategory {
+  MDF = 'mdf',
+  PLYWOOD = 'plywood',
+  REDWOOD = 'redwood',
+  WHITEWOOD = 'whitewood',
+}
+
+@Entity('timber')
+@Index(['category', 'type', 'size'])
+export class Timber {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({
+    type: 'varchar',
+    length: 50,
+  })
+  category: TimberCategory;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+  })
+  type: string;
+
+  @Column({
+    type: 'varchar',
+    length: 100,
+  })
+  size: string;
+
+  @Column({
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+  })
+  price: number;
+
+  @Column({
+    type: 'varchar',
+    length: 20,
+    nullable: true,
+  })
+  priceUnit: string;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  productUrl: string;
+
+  @Column({
+    type: 'varchar',
+    length: 50,
+    nullable: true,
+  })
+  quickCode: string;
+
+  @Column({
+    type: 'text',
+    nullable: true,
+  })
+  description: string;
+
+  @Column({
+    type: 'boolean',
+    default: true,
+  })
+  isAvailable: boolean;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}

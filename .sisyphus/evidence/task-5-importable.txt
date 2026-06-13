@@ -1,0 +1,51 @@
+=== Task 5: @carpenters-mate/shared-types ===
+Date: Sat Jun 13 10:34:16 BST 2026
+
+=== Package structure ===
+packages/shared-types/node_modules/.bin/tsc
+packages/shared-types/node_modules/.bin/tsserver
+packages/shared-types/package.json
+packages/shared-types/src/design-tokens.ts
+packages/shared-types/src/geometry.ts
+packages/shared-types/src/health.ts
+packages/shared-types/src/index.ts
+packages/shared-types/src/materials.ts
+packages/shared-types/src/pricing.ts
+packages/shared-types/src/template.ts
+packages/shared-types/tsconfig.json
+
+=== pnpm --filter @carpenters-mate/shared-types exec tsc --noEmit ===
+EXIT CODE: 0
+RESULT: PASS (no output = success)
+
+=== Exported symbols ===
+packages/shared-types/src/design-tokens.ts:export const colors = {
+packages/shared-types/src/design-tokens.ts:export const spacing = { xs:4, sm:8, md:16, lg:24, xl:32, '2xl':48, '3xl':64 } as const;
+packages/shared-types/src/design-tokens.ts:export const typography = {
+packages/shared-types/src/design-tokens.ts:export const radii = { none:0, sm:4, md:8, lg:12, xl:16, full:9999 } as const;
+packages/shared-types/src/design-tokens.ts:export const shadows = {
+packages/shared-types/src/design-tokens.ts:export const componentTokens = {
+packages/shared-types/src/design-tokens.ts:export type Colors = typeof colors;
+packages/shared-types/src/design-tokens.ts:export type Spacing = typeof spacing;
+packages/shared-types/src/design-tokens.ts:export type Typography = typeof typography;
+packages/shared-types/src/geometry.ts:export interface CutPart {
+packages/shared-types/src/geometry.ts:export interface GlassResult {
+packages/shared-types/src/geometry.ts:export interface WeightResult {
+packages/shared-types/src/geometry.ts:export interface BuildResult {
+packages/shared-types/src/health.ts:export interface ScrapeHealth {
+packages/shared-types/src/index.ts:export * from "./materials";
+packages/shared-types/src/index.ts:export * from "./template";
+packages/shared-types/src/index.ts:export * from "./geometry";
+packages/shared-types/src/index.ts:export * from "./pricing";
+packages/shared-types/src/index.ts:export * from "./health";
+packages/shared-types/src/materials.ts:export type PartCategory = "sheet" | "solid" | "glass" | "hardware";
+packages/shared-types/src/materials.ts:export type SheetMaterial = "mdf" | "plywood";
+packages/shared-types/src/materials.ts:export type SolidMaterial = "redwood" | "whitewood";
+packages/shared-types/src/materials.ts:export type TimberCategory = SheetMaterial | SolidMaterial;
+packages/shared-types/src/materials.ts:export type WoodSpecies = "pine" | "oak" | "sapele" | "accoya";
+packages/shared-types/src/materials.ts:export const woodSpeciesOptions: { value: WoodSpecies; label: string; density: number }[] = [
+packages/shared-types/src/pricing.ts:export interface TimberPrice {
+packages/shared-types/src/template.ts:export interface TemplateInput {
+packages/shared-types/src/template.ts:export interface TemplateSelect {
+packages/shared-types/src/template.ts:export interface BaseTemplate {
+
