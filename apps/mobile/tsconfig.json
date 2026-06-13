@@ -9,7 +9,9 @@
     "noImplicitAny": false,
     "paths": {
       "@carpenters-mate/shared-types": ["../../packages/shared-types/src/index.ts"],
-      "@carpenters-mate/shared-types/*": ["../../packages/shared-types/src/*"]
+      "@carpenters-mate/shared-types/*": ["../../packages/shared-types/src/*"],
+      "@carpenters-mate/geometry-engine": ["../../packages/geometry-engine/src/index.ts"],
+      "@carpenters-mate/geometry-engine/*": ["../../packages/geometry-engine/src/*"]
     }
   },
   "include": ["src"]

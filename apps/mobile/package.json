@@ -9,6 +9,9 @@
     "web": "expo start --web"
   },
   "dependencies": {
+    "@carpenters-mate/geometry-engine": "workspace:*",
+    "@carpenters-mate/shared-types": "workspace:*",
+    "@react-native-async-storage/async-storage": "^3.1.1",
     "@react-navigation/native": "^7.2.2",
     "@react-navigation/native-stack": "^7.14.10",
     "expo": "~54.0.33",

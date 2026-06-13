@@ -1,0 +1,23 @@
+T42 — ResultScreen restructure complete
+
+File: apps/mobile/src/screens/ResultScreen.tsx
+
+Changes:
+- Removed all StyleSheet.create; all styles via useTheme() tokens
+- Removed 436-line template-specific branch logic (isBookcase/isCabinet/isPanelDoor)
+- Added 4-tab navigation: Cut List | Glass | Weights | Cost
+- Tab visibility:
+  - Cut List: always visible
+  - Glass: only if glass.height > 0 && glass.width > 0
+  - Weights: only if weights.totalWeight > 0
+  - Cost: always visible (placeholder LoadingState x3)
+- Top bar: template name + Edit button (navigation.goBack())
+- Tab bar: custom pressable row with active indicator (colors.primary[500] bottom border)
+- Cut List tab: FlatList grouped by category (solid → sheet → glass → hardware) using Card + SectionHeader
+- Glass tab: Card(elevated) with Height/Width/Thickness rows + rebate note
+- Weights tab: 2×2 metric grid (Card) + weight distribution bar (primary[300]/primary[500])
+- Cost tab: 3× LoadingState(skeleton-card) placeholder
+- Imports from ../components/ui: Card, SectionHeader, EmptyState, LoadingState
+- Removed expo-clipboard, TimberPriceCard, geometry utils (no longer needed in this screen)
+
+tsc --noEmit: exit code 0

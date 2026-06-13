@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
   divider: {
     height: 4,
     width: 60,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.accent,
     borderRadius: 2,
   },
   sectionTitle: { 
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   },
   cardArrow: {
     fontSize: 20,
-    color: colors.primary,
+    color: colors.accent,
     fontWeight: "600",
     marginLeft: 8,
   },

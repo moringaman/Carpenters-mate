@@ -1,25 +1,30 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
   ScrollView,
-  StyleSheet,
   TouchableOpacity,
   SafeAreaView,
-  Alert,
 } from "react-native";
-import * as Clipboard from "expo-clipboard";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp } from "@react-navigation/native";
 
-import { BuildResult, CutPart, WeightResult } from "../types";
-import { colors, shadows } from "../theme";
-import { formatCutListForClipboard, formatBookcaseCutListForClipboard, formatCabinetCutListForClipboard, formatPanelDoorCutListForClipboard } from "../utils/geometry";
-import TimberPriceCard from "../components/TimberPriceCard";
+import { BuildResult, CutPart, BaseTemplate } from "../types";
+import { useTheme } from "../theme";
+import { Card, SectionHeader, EmptyState, LoadingState } from "../components/ui";
+
+type Tab = "cut-list" | "glass" | "weights" | "cost";
+
+const TEMPLATE_NAMES: Record<string, string> = {
+  "box-sash": "Box Sash Window",
+  bookcase: "Bookcase",
+  cabinet: "Cabinet",
+  "panel-door": "Panel Door",
+};
 
 type RootStackParamList = {
   Home: undefined;
-  Editor: any;
+  Editor: { template?: BaseTemplate };
   Result: BuildResult;
 };
 
@@ -28,409 +33,350 @@ type Props = {
   route: RouteProp<RootStackParamList, "Result">;
 };
 
-export default function ResultScreen({ route }: Props) {
-  const { cutList, glass, weights, inputs, selects, templateId } = route.params;
-  const isBookcase = templateId?.startsWith("bookcase");
-  const isCabinet = templateId?.startsWith("cabinet");
-  const isPanelDoor = templateId?.startsWith("panel");
-  const woodSpecies = selects?.woodSpecies || "pine";
+export default function ResultScreen({ navigation, route }: Props) {
+  const { cutList, glass, weights, templateId } = route.params;
+  const { colors, spacing, typography, radii, shadows } = useTheme();
 
-  const handleCopy = async () => {
-    let text: string;
-    if (isBookcase) {
-      text = formatBookcaseCutListForClipboard(cutList, inputs);
-    } else if (isCabinet) {
-      text = formatCabinetCutListForClipboard(cutList, inputs);
-    } else if (isPanelDoor) {
-      text = formatPanelDoorCutListForClipboard(cutList, inputs);
-    } else {
-      text = formatCutListForClipboard(cutList, glass, weights as WeightResult);
-    }
-    await Clipboard.setStringAsync(text);
-    Alert.alert("Copied!", "Cut list copied to clipboard");
-  };
+  const showGlass = glass.height > 0 && glass.width > 0;
+  const showWeights = (weights?.totalWeight ?? 0) > 0;
 
-  const sheetParts = cutList.filter((p) => p.category === "sheet");
+  const [activeTab, setActiveTab] = useState<Tab>("cut-list");
+
+  const templateName = TEMPLATE_NAMES[templateId] ?? templateId;
+
   const solidParts = cutList.filter((p) => p.category === "solid");
+  const sheetParts = cutList.filter((p) => p.category === "sheet");
   const glassParts = cutList.filter((p) => p.category === "glass");
   const hardwareParts = cutList.filter((p) => p.category === "hardware");
 
-  const totalTimber = [...sheetParts, ...solidParts].reduce(
-    (sum, p) => sum + (p.category === 'sheet' ? p.length * p.width * p.qty : p.length * p.qty),
-    0
+  const visibleTabs: { id: Tab; label: string }[] = [
+    { id: "cut-list", label: "Cut List" },
+    ...(showGlass ? [{ id: "glass" as Tab, label: "Glass" }] : []),
+    ...(showWeights ? [{ id: "weights" as Tab, label: "Weights" }] : []),
+    { id: "cost", label: "Cost" },
+  ];
+
+  const renderPartRow = (part: CutPart) => (
+    <Card key={part.id} variant="default" style={{ marginBottom: spacing.sm }}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <View
+          style={{
+            backgroundColor: colors.neutral[200],
+            borderRadius: radii.full,
+            minWidth: 28,
+            paddingHorizontal: spacing.xs,
+            paddingVertical: 2,
+            alignItems: "center",
+            marginRight: spacing.sm,
+          }}
+        >
+          <Text
+            style={{
+              fontSize: typography.fontSize.xs,
+              color: colors.textSecondary,
+              fontWeight: typography.fontWeight.bold,
+            }}
+          >
+            {part.qty}x
+          </Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text
+            style={{
+              fontSize: typography.fontSize.md,
+              fontWeight: typography.fontWeight.semibold,
+              color: colors.text,
+            }}
+          >
+            {part.name}
+          </Text>
+          {part.notes ? (
+            <Text
+              style={{
+                fontSize: typography.fontSize.xs,
+                color: colors.textSecondary,
+                marginTop: 2,
+              }}
+            >
+              {part.notes}
+            </Text>
+          ) : null}
+        </View>
+        {part.category !== "hardware" && (
+          <Text
+            style={{ fontSize: typography.fontSize.sm, color: colors.textSecondary }}
+          >
+            {part.length} × {part.width} × {part.thickness}
+          </Text>
+        )}
+      </View>
+    </Card>
   );
 
-  const renderParts = (parts: CutPart[]) =>
-    parts.map((part) => (
-      <View key={part.id} style={styles.row}>
-        <View style={styles.partInfo}>
-          <Text style={styles.qty}>{part.qty}x</Text>
-          <View style={styles.partDetails}>
-            <Text style={styles.partName}>{part.name}</Text>
-            {part.notes && (
-              <Text style={styles.partNote}>{part.notes}</Text>
-            )}
-          </View>
-        </View>
-        <Text style={styles.dims}>
-          {part.category === "hardware" && weights
-            ? part.notes?.includes("weight")
-              ? `${weights.counterweightPerSide}kg`
-              : ""
-            : `${part.length} × ${part.width} × ${part.thickness}`}
-        </Text>
+  const renderGroup = (title: string, parts: CutPart[]) => {
+    if (parts.length === 0) return null;
+    return (
+      <View key={title} style={{ marginBottom: spacing.md }}>
+        <SectionHeader title={title} count={parts.length} />
+        {parts.map(renderPartRow)}
       </View>
-    ));
-
-  if (isBookcase) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <ScrollView style={styles.scroll}>
-          <Text style={styles.title}>Build Plan</Text>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>CASE</Text>
-            {renderParts(sheetParts.filter((p) => p.id.startsWith("case-")))}
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>FACE FRAME</Text>
-            {renderParts(sheetParts.filter((p) => p.id.startsWith("face-")))}
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>SHELVES</Text>
-            {renderParts(sheetParts.filter((p) => p.id.startsWith("shelf-")))}
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Total Shelves:</Text>
-              <Text style={styles.totalValue}>{sheetParts.filter((p) => p.id.startsWith("shelf-")).length}</Text>
-            </View>
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>BASE</Text>
-            {renderParts(sheetParts.filter((p) => p.id.startsWith("skirt-") || p.id.startsWith("platform-")))}
-          </View>
-
-          {sheetParts.filter((p) => p.id.startsWith("facia-")).length > 0 && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>FASCIA</Text>
-              {renderParts(sheetParts.filter((p) => p.id.startsWith("facia-")))}
-            </View>
-          )}
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>SUMMARY</Text>
-            <View style={styles.row}>
-              <Text>Height</Text>
-              <Text style={styles.value}>{inputs.H}mm</Text>
-            </View>
-            <View style={styles.row}>
-              <Text>Width</Text>
-              <Text style={styles.value}>{inputs.W}mm</Text>
-            </View>
-            <View style={styles.row}>
-              <Text>Depth</Text>
-              <Text style={styles.value}>{inputs.D}mm</Text>
-            </View>
-            <View style={styles.row}>
-              <Text>Wood Species</Text>
-              <Text style={styles.value}>{woodSpecies.charAt(0).toUpperCase() + woodSpecies.slice(1)}</Text>
-            </View>
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Total Timber:</Text>
-              <Text style={styles.totalValue}>{totalTimber}mm</Text>
-            </View>
-          </View>
-
-          <TimberPriceCard cutList={cutList} woodSpecies={woodSpecies} />
-
-          <TouchableOpacity style={styles.copyButton} onPress={handleCopy}>
-            <Text style={styles.copyButtonText}>Copy to Clipboard</Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </SafeAreaView>
     );
-  }
-
-  if (isCabinet) {
-    const cabinetParts = sheetParts.filter((p) => p.id.startsWith("cab-"));
-    const doorParts = cabinetParts.filter((p) => p.id.includes("door"));
-    const caseParts = cabinetParts.filter((p) => !p.id.includes("door"));
-
-    return (
-      <SafeAreaView style={styles.container}>
-        <ScrollView style={styles.scroll}>
-          <Text style={styles.title}>Build Plan</Text>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>CABINET CASE</Text>
-            {renderParts(caseParts)}
-          </View>
-
-          {doorParts.length > 0 && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>DOORS</Text>
-              {renderParts(doorParts)}
-            </View>
-          )}
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>SUMMARY</Text>
-            <View style={styles.row}>
-              <Text>Height</Text>
-              <Text style={styles.value}>{inputs.H}mm</Text>
-            </View>
-            <View style={styles.row}>
-              <Text>Width</Text>
-              <Text style={styles.value}>{inputs.W}mm</Text>
-            </View>
-            <View style={styles.row}>
-              <Text>Depth</Text>
-              <Text style={styles.value}>{inputs.D}mm</Text>
-            </View>
-            <View style={styles.row}>
-              <Text>Wood Species</Text>
-              <Text style={styles.value}>{woodSpecies.charAt(0).toUpperCase() + woodSpecies.slice(1)}</Text>
-            </View>
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Total Timber:</Text>
-              <Text style={styles.totalValue}>{totalTimber}mm</Text>
-            </View>
-          </View>
-
-          <TimberPriceCard cutList={cutList} woodSpecies={woodSpecies} />
-
-          <TouchableOpacity style={styles.copyButton} onPress={handleCopy}>
-            <Text style={styles.copyButtonText}>Copy to Clipboard</Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
-
-  if (isPanelDoor) {
-    const stileRailParts = sheetParts.filter((p) => p.id.includes("stile") || p.id.includes("rail"));
-    const panelParts = sheetParts.filter((p) => p.id.includes("panel"));
-
-    return (
-      <SafeAreaView style={styles.container}>
-        <ScrollView style={styles.scroll}>
-          <Text style={styles.title}>Build Plan</Text>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>DOOR FRAME</Text>
-            {renderParts(stileRailParts)}
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>PANELS</Text>
-            {renderParts(panelParts)}
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>SUMMARY</Text>
-            <View style={styles.row}>
-              <Text>Height</Text>
-              <Text style={styles.value}>{inputs.H}mm</Text>
-            </View>
-            <View style={styles.row}>
-              <Text>Width</Text>
-              <Text style={styles.value}>{inputs.W}mm</Text>
-            </View>
-            <View style={styles.row}>
-              <Text>Thickness</Text>
-              <Text style={styles.value}>{inputs.D}mm</Text>
-            </View>
-            <View style={styles.row}>
-              <Text>Wood Species</Text>
-              <Text style={styles.value}>{woodSpecies.charAt(0).toUpperCase() + woodSpecies.slice(1)}</Text>
-            </View>
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Total Timber:</Text>
-              <Text style={styles.totalValue}>{totalTimber}mm</Text>
-            </View>
-          </View>
-
-          <TimberPriceCard cutList={cutList} woodSpecies={woodSpecies} />
-
-          <TouchableOpacity style={styles.copyButton} onPress={handleCopy}>
-            <Text style={styles.copyButtonText}>Copy to Clipboard</Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
+  };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView style={styles.scroll}>
-        <Text style={styles.title}>Build Plan</Text>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.neutral[50] }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          backgroundColor: colors.surface,
+          borderBottomWidth: 1,
+          borderBottomColor: colors.border,
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.sm,
+          ...shadows.sm,
+        }}
+      >
+        <Text
+          style={{
+            flex: 1,
+            fontSize: typography.fontSize.lg,
+            fontWeight: typography.fontWeight.bold,
+            color: colors.text,
+          }}
+        >
+          {templateName}
+        </Text>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={{
+            paddingHorizontal: spacing.sm,
+            paddingVertical: spacing.xs,
+            borderRadius: radii.md,
+            borderWidth: 1,
+            borderColor: colors.border,
+          }}
+          activeOpacity={0.75}
+        >
+          <Text
+            style={{
+              fontSize: typography.fontSize.sm,
+              color: colors.primary[500],
+              fontWeight: typography.fontWeight.medium,
+            }}
+          >
+            Edit
+          </Text>
+        </TouchableOpacity>
+      </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>BOX FRAME</Text>
-          {renderParts(sheetParts.filter((p) => p.id.startsWith("box")))}
-        </View>
+      <View
+        style={{
+          flexDirection: "row",
+          backgroundColor: colors.surface,
+          borderBottomWidth: 1,
+          borderBottomColor: colors.border,
+        }}
+      >
+        {visibleTabs.map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <TouchableOpacity
+              key={tab.id}
+              style={{
+                flex: 1,
+                paddingVertical: spacing.sm,
+                alignItems: "center",
+                borderBottomWidth: 2,
+                borderBottomColor: active ? colors.primary[500] : "transparent",
+              }}
+              onPress={() => setActiveTab(tab.id)}
+              activeOpacity={0.75}
+            >
+              <Text
+                style={{
+                  fontSize: typography.fontSize.md,
+                  color: active ? colors.primary[500] : colors.textSecondary,
+                  fontWeight: active
+                    ? typography.fontWeight.semibold
+                    : typography.fontWeight.medium,
+                }}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>SASHES</Text>
-          {renderParts(
-            sheetParts.filter(
-              (p) => p.id.startsWith("sash") || p.id.startsWith("bead")
-            )
-          )}
-          {renderParts(glassParts)}
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Timber:</Text>
-            <Text style={styles.totalValue}>{totalTimber}mm</Text>
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>GLASS ORDER</Text>
-          <View style={styles.glassBox}>
-            <Text style={styles.glassDims}>
-              {glass.height}mm × {glass.width}mm
-            </Text>
-            <Text style={styles.glassNote}>{glass.thickness}mm Float Glass</Text>
-          </View>
-          {glassParts.map((p) => (
-            <Text key={p.id} style={styles.glassItem}>
-              {p.name}: {p.length} × {p.width}mm
-            </Text>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing["2xl"] }}
+      >
+        {activeTab === "cut-list" &&
+          (cutList.length === 0 ? (
+            <EmptyState
+              title="No cut list generated"
+              description="Run a calculation to see your cut list"
+            />
+          ) : (
+            <>
+              {renderGroup("Solid", solidParts)}
+              {renderGroup("Sheet", sheetParts)}
+              {renderGroup("Glass", glassParts)}
+              {renderGroup("Hardware", hardwareParts)}
+            </>
           ))}
-        </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>WEIGHT ANALYSIS</Text>
-          <View style={styles.row}>
-            <Text>Top Sash</Text>
-            <Text style={styles.value}>{weights?.topSashWeight} kg</Text>
-          </View>
-          <View style={styles.row}>
-            <Text>Bottom Sash</Text>
-            <Text style={styles.value}>{weights?.bottomSashWeight} kg</Text>
-          </View>
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Counterweight/Side</Text>
-            <Text style={styles.totalValue}>
-              {weights?.counterweightPerSide} kg
+        {activeTab === "glass" && showGlass && (
+          <>
+            <Card variant="elevated" style={{ marginBottom: spacing.md }}>
+              {[
+                { label: "Height", value: glass.height },
+                { label: "Width", value: glass.width },
+                { label: "Thickness", value: glass.thickness },
+              ].map((row, i, arr) => (
+                <View
+                  key={row.label}
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    paddingVertical: spacing.sm,
+                    borderBottomWidth: i < arr.length - 1 ? 1 : 0,
+                    borderBottomColor: colors.border,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: typography.fontSize.lg,
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    {row.label}
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: typography.fontSize.lg,
+                      color: colors.text,
+                      fontWeight: typography.fontWeight.semibold,
+                    }}
+                  >
+                    {row.value} mm
+                  </Text>
+                </View>
+              ))}
+            </Card>
+            <Text
+              style={{
+                fontSize: typography.fontSize.sm,
+                color: colors.textSecondary,
+                fontStyle: "italic",
+                marginTop: spacing.sm,
+              }}
+            >
+              Allow for rebate depth when ordering
             </Text>
-          </View>
-          {weights && weights.bottomSashWeight > 15 && (
-            <View style={styles.warning}>
-              <Text style={styles.warningText}>
-                ⚠️ Heavy! Ensure pulleys rated for 25kg+
+          </>
+        )}
+
+        {activeTab === "weights" && showWeights && weights && (
+          <>
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: spacing.sm,
+                marginBottom: spacing.md,
+              }}
+            >
+              {[
+                { label: "Top Sash", value: weights.topSashWeight },
+                { label: "Bottom Sash", value: weights.bottomSashWeight },
+                { label: "Total Weight", value: weights.totalWeight },
+                { label: "Counterweight/Side", value: weights.counterweightPerSide },
+              ].map((metric) => (
+                <Card key={metric.label} variant="default" style={{ width: "47%" }}>
+                  <Text
+                    style={{
+                      fontSize: typography.fontSize.sm,
+                      color: colors.textSecondary,
+                      marginBottom: spacing.xs,
+                    }}
+                  >
+                    {metric.label}
+                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "baseline" }}>
+                    <Text
+                      style={{
+                        fontSize: typography.fontSize.xl,
+                        fontWeight: typography.fontWeight.bold,
+                        color: colors.text,
+                      }}
+                    >
+                      {metric.value.toFixed(2)}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: typography.fontSize.sm,
+                        color: colors.textLight,
+                        marginLeft: 4,
+                      }}
+                    >
+                      kg
+                    </Text>
+                  </View>
+                </Card>
+              ))}
+            </View>
+            <View style={{ height: 12, borderRadius: radii.full, backgroundColor: colors.neutral[100], flexDirection: "row", overflow: "hidden" }}>
+              <View
+                style={{
+                  flex: weights.topSashWeight,
+                  backgroundColor: colors.primary[300],
+                }}
+              />
+              <View
+                style={{
+                  flex: weights.bottomSashWeight,
+                  backgroundColor: colors.primary[500],
+                }}
+              />
+            </View>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                marginTop: spacing.xs,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: typography.fontSize.xs,
+                  color: colors.textSecondary,
+                }}
+              >
+                Top
+              </Text>
+              <Text
+                style={{
+                  fontSize: typography.fontSize.xs,
+                  color: colors.textSecondary,
+                }}
+              >
+                Bottom
               </Text>
             </View>
-          )}
-        </View>
+          </>
+        )}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>HARDWARE</Text>
-          {renderParts(hardwareParts)}
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>INPUTS</Text>
-          <View style={styles.row}>
-            <Text>Opening Height</Text>
-            <Text style={styles.value}>{inputs.H}mm</Text>
-          </View>
-          <View style={styles.row}>
-            <Text>Opening Width</Text>
-            <Text style={styles.value}>{inputs.W}mm</Text>
-          </View>
-          <View style={styles.row}>
-            <Text>Sash Thickness</Text>
-            <Text style={styles.value}>{inputs.timberThickness}mm</Text>
-          </View>
-          <View style={styles.row}>
-            <Text>Lining Thickness</Text>
-            <Text style={styles.value}>{inputs.boxLiningThickness}mm</Text>
-          </View>
-          <View style={styles.row}>
-            <Text>Wood Species</Text>
-            <Text style={styles.value}>{woodSpecies.charAt(0).toUpperCase() + woodSpecies.slice(1)}</Text>
-          </View>
-        </View>
-
-        <TimberPriceCard cutList={cutList} woodSpecies={woodSpecies} />
-
-        <TouchableOpacity style={styles.copyButton} onPress={handleCopy}>
-          <Text style={styles.copyButtonText}>Copy to Clipboard</Text>
-        </TouchableOpacity>
+        {activeTab === "cost" && (
+          <>
+            <LoadingState variant="skeleton-card" />
+            <LoadingState variant="skeleton-card" />
+            <LoadingState variant="skeleton-card" />
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  scroll: { padding: 20 },
-  title: { fontSize: 28, fontWeight: "800", marginBottom: 20, color: colors.accent },
-  section: {
-    marginBottom: 20,
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    ...shadows.card,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.textLight,
-    marginBottom: 14,
-    letterSpacing: 1.5,
-  },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  partInfo: { flexDirection: "row", alignItems: "flex-start", flex: 1 },
-  partDetails: { flex: 1 },
-  qty: { fontWeight: "700", marginRight: 8, color: colors.primaryDark, minWidth: 30 },
-  partName: { fontWeight: "600", fontSize: 14, color: colors.text },
-  partNote: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-  dims: { color: colors.textSecondary, fontSize: 13, fontWeight: "500" },
-  totalRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 14,
-    paddingTop: 14,
-    borderTopWidth: 2,
-    borderTopColor: colors.primary,
-  },
-  totalLabel: { fontWeight: "700", color: colors.text },
-  totalValue: { fontWeight: "800", color: colors.primaryDark },
-  glassBox: {
-    backgroundColor: colors.backgroundWarm,
-    borderRadius: 12,
-    padding: 18,
-    alignItems: "center",
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  glassDims: { fontSize: 22, fontWeight: "800", color: colors.accent },
-  glassNote: { color: colors.textSecondary, marginTop: 6, fontSize: 13 },
-  glassItem: { fontSize: 13, color: colors.textSecondary, marginTop: 6 },
-  value: { fontWeight: "600", color: colors.text },
-  warning: { backgroundColor: "#FEF3C7", padding: 14, borderRadius: 10, marginTop: 14, borderWidth: 1, borderColor: colors.warning },
-  warningText: { color: "#92400E", fontWeight: "600", fontSize: 13 },
-  copyButton: {
-    backgroundColor: colors.primary,
-    padding: 18,
-    borderRadius: 14,
-    alignItems: "center",
-    marginBottom: 40,
-    ...shadows.button,
-  },
-  copyButtonText: { color: colors.text, fontSize: 17, fontWeight: "700" },
-});

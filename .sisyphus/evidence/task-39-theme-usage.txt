@@ -1,0 +1,58 @@
+TASK 39 — Component Library Theme Usage Evidence
+Generated: 2026-06-13
+
+COMPONENTS CREATED (9 files):
+  apps/mobile/src/components/ui/Button.tsx
+  apps/mobile/src/components/ui/Card.tsx
+  apps/mobile/src/components/ui/InputField.tsx
+  apps/mobile/src/components/ui/DimensionInput.tsx
+  apps/mobile/src/components/ui/PriceBadge.tsx
+  apps/mobile/src/components/ui/SectionHeader.tsx
+  apps/mobile/src/components/ui/LoadingState.tsx
+  apps/mobile/src/components/ui/ErrorState.tsx
+  apps/mobile/src/components/ui/EmptyState.tsx
+
+BARREL EXPORT:
+  apps/mobile/src/components/ui/index.ts
+
+useTheme() USAGE (all 9 components):
+  Button.tsx:3        import { useTheme } from '../../theme';
+  Button.tsx:16       const theme = useTheme();
+  Card.tsx:3          import { useTheme } from '../../theme';
+  Card.tsx:12         const theme = useTheme();
+  InputField.tsx:3    import { useTheme } from '../../theme';
+  InputField.tsx:17   const theme = useTheme();
+  DimensionInput.tsx:3  import { useTheme } from '../../theme';
+  DimensionInput.tsx:15 const theme = useTheme();
+  PriceBadge.tsx:3    import { useTheme } from '../../theme';
+  PriceBadge.tsx:16   const theme = useTheme();
+  SectionHeader.tsx:3 import { useTheme } from '../../theme';
+  SectionHeader.tsx:12 const theme = useTheme();
+  LoadingState.tsx:3  import { useTheme } from '../../theme';
+  LoadingState.tsx:10 const theme = useTheme();
+  ErrorState.tsx:3    import { useTheme } from '../../theme';
+  ErrorState.tsx:12   const theme = useTheme();
+  EmptyState.tsx:3    import { useTheme } from '../../theme';
+  EmptyState.tsx:14   const theme = useTheme();
+
+TSC CHECK:
+  Command: pnpm --filter @carpenters-mate/mobile exec tsc --noEmit
+  Errors in src/components/ui/*: 0
+  Pre-existing errors (outside scope): TimberPriceCard.tsx, EditorScreen.tsx,
+    HomeScreen.tsx, ResultScreen.tsx — all using theme.colors.primary
+    (object) where ColorValue expected; pre-existed before this task.
+
+THEME TOKENS USED:
+  theme.colors.primary[500]         — '#9E6820' warm oak
+  theme.colors.neutral[0/50/100/200/400/500/600/700/900]
+  theme.colors.error.DEFAULT        — '#C62828'
+  theme.colors.success.DEFAULT      — '#2E7D32'
+  theme.colors.warning.DEFAULT      — '#F57F17'
+  theme.spacing.xs/sm/md/lg/xl
+  theme.radii.sm/md/lg/full
+  theme.typography.fontSize.xs/sm/md/lg/xl/2xl
+  theme.typography.fontWeight.medium/semibold
+  theme.components.buttonHeight.sm/md/lg
+  theme.components.inputHeight.md
+  theme.components.cardPadding
+  theme.shadows.none/sm/md

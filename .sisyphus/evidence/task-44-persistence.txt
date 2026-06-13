@@ -1,0 +1,26 @@
+Task 44 — Project Persistence via AsyncStorage
+===============================================
+Date: 2026-06-13
+
+Package installed: @react-native-async-storage/async-storage
+  Command: pnpm --filter @carpenters-mate/mobile add @react-native-async-storage/async-storage
+
+File created: apps/mobile/src/services/ProjectStore.ts
+
+Exports:
+  - SavedProject interface   { id, name, templateId, inputs, selects, savedAt }
+  - SavedProjectSummary interface { id, name, templateId, savedAt }
+  - ProjectStore object with methods:
+      saveProject(project: SavedProject): Promise<void>
+        — writes full project + updates index atomically
+      loadProject(id: string): Promise<SavedProject | null>
+      listProjects(): Promise<SavedProjectSummary[]>
+        — reads from INDEX_KEY '@carpentersmate/projects-index'
+      deleteProject(id: string): Promise<void>
+        — removes project entry + updates index
+
+Storage keys:
+  INDEX_KEY = '@carpentersmate/projects-index'
+  projectKey = '@carpentersmate/projects/{id}'
+
+Verification: pnpm --filter @carpenters-mate/mobile exec tsc --noEmit → PASS (no errors)

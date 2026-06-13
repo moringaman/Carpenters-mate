@@ -2528,7 +2528,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `design: specify tablet-responsive layout for Editor and Result screens`
   - Files: Tablet layout spec document
 
-- [ ] 36. Wire mobile app to geometry-engine package
+- [x] 36. Wire mobile app to geometry-engine package
 
   **What to do**:
   - Add `@carpenters-mate/geometry-engine` as dependency in `apps/mobile/package.json`
@@ -2600,7 +2600,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `refactor(mobile): wire app to geometry-engine workspace package`
   - Files: `apps/mobile/src/screens/EditorScreen.tsx`, `apps/mobile/src/screens/ResultScreen.tsx`, `apps/mobile/src/services/TimberApiService.ts`, `apps/mobile/package.json`
 
-- [ ] 37. Wire API to shared-types package
+- [x] 37. Wire API to shared-types package
 
   **What to do**:
   - Add `@carpenters-mate/shared-types` as dependency in `apps/api/package.json`
@@ -2659,7 +2659,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `refactor(api): wire API to shared-types workspace package`
   - Files: `apps/api/src/timber/`, `apps/api/package.json`
 
-- [ ] 38. Implement design tokens in app theme.ts
+- [x] 38. Implement design tokens in app theme.ts
 
   **What to do**:
   - Rewrite `apps/mobile/src/theme.ts` using T10's theme interface spec and T9's token values
@@ -2721,7 +2721,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(mobile): implement design token theme with createTheme and useTheme`
   - Files: `apps/mobile/src/theme.ts`
 
-- [ ] 39. Build component library — Button, Card, InputField, DimensionInput, PriceBadge, SectionHeader
+- [x] 39. Build component library — Button, Card, InputField, DimensionInput, PriceBadge, SectionHeader
 
   **What to do**:
   - Create `apps/mobile/src/components/ui/` directory
@@ -2793,7 +2793,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(mobile): build component library - Button, Card, InputField, DimensionInput, PriceBadge, SectionHeader`
   - Files: `apps/mobile/src/components/ui/`
 
-- [ ] 40. Build component library — LoadingState, ErrorState, EmptyState
+- [x] 40. Build component library — LoadingState, ErrorState, EmptyState
 
   **What to do**:
   - Add 3 state components to `apps/mobile/src/components/ui/`:
@@ -2847,7 +2847,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(mobile): add LoadingState, ErrorState, EmptyState components`
   - Files: `apps/mobile/src/components/ui/LoadingState.tsx`, `apps/mobile/src/components/ui/ErrorState.tsx`, `apps/mobile/src/components/ui/EmptyState.tsx`
 
-- [ ] 41. Redesign EditorScreen with annotated SVG preview
+- [x] 41. Redesign EditorScreen with annotated SVG preview
 
   **What to do**:
   - Rewrite `apps/mobile/src/screens/EditorScreen.tsx` per T20's design spec:
@@ -2928,7 +2928,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(mobile): redesign EditorScreen with annotated SVG preview and design system`
   - Files: `apps/mobile/src/screens/EditorScreen.tsx`
 
-- [ ] 42. Restructure ResultScreen — tabs: Cut List, Glass, Weights, Cost
+- [x] 42. Restructure ResultScreen — tabs: Cut List, Glass, Weights, Cost
 
   **What to do**:
   - Rewrite `apps/mobile/src/screens/ResultScreen.tsx` per T34's design spec:
@@ -2994,7 +2994,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(mobile): restructure ResultScreen with tabs and progressive disclosure`
   - Files: `apps/mobile/src/screens/ResultScreen.tsx`
 
-- [ ] 43. Implement tablet-responsive layout
+- [x] 43. Implement tablet-responsive layout
 
   **What to do**:
   - Create `apps/mobile/src/hooks/useLayout.ts`:
@@ -3053,7 +3053,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(mobile): implement tablet-responsive layout with adaptive sizing`
   - Files: `apps/mobile/src/hooks/useLayout.ts`, `apps/mobile/src/screens/EditorScreen.tsx`, `apps/mobile/src/screens/ResultScreen.tsx`
 
-- [ ] 44. Implement project persistence — AsyncStorage with typed keys
+- [x] 44. Implement project persistence — AsyncStorage with typed keys
 
   **What to do**:
   - Install `@react-native-async-storage/async-storage` in `apps/mobile`
@@ -3114,7 +3114,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(mobile): add project persistence with AsyncStorage`
   - Files: `apps/mobile/src/services/ProjectStore.ts`, `apps/mobile/src/screens/HomeScreen.tsx`, `apps/mobile/src/screens/EditorScreen.tsx`, `apps/mobile/package.json`
 
-- [ ] 45. Add empty/loading/error states to pricing data fetch
+- [x] 45. Add empty/loading/error states to pricing data fetch
 
   **What to do**:
   - Update `TimberApiService.ts` to return typed result: `{ data: T | null; loading: boolean; error: string | null }`

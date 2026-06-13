@@ -45,6 +45,15 @@
       "agent": "Sisyphus-Junior",
       "category": "quick",
       "updated_at": "2026-06-13T12:45:56.281Z"
+    },
+    "todo:36": {
+      "task_key": "todo:36",
+      "task_label": "36",
+      "task_title": "Wire mobile app to geometry-engine package",
+      "session_id": "ses_13efa7c32ffe9A0ciUhIpm63JB",
+      "agent": "Sisyphus-Junior",
+      "category": "unspecified-high",
+      "updated_at": "2026-06-13T12:58:30.054Z"
     }
   }
 }

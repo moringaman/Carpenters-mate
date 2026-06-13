@@ -5,6 +5,7 @@
     "module": "commonjs",
     "outDir": "./dist",
     "rootDir": "./src",
+    "baseUrl": ".",
     "strict": false,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -17,7 +18,11 @@
     "emitDecoratorMetadata": true,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
-    "noImplicitReturns": false
+    "noImplicitReturns": false,
+    "paths": {
+      "@carpenters-mate/shared-types": ["../../packages/shared-types/dist/index"],
+      "@carpenters-mate/shared-types/*": ["../../packages/shared-types/dist/*"]
+    }
   },
   "include": ["src"],
   "exclude": ["node_modules", "dist"]

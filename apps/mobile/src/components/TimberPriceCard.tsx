@@ -203,7 +203,7 @@ export default function TimberPriceCard({ cutList, woodSpecies }: TimberPriceCar
 
       {loading && (
         <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="small" color={colors.primary} />
+          <ActivityIndicator size="small" color={colors.accent} />
         </View>
       )}
     </View>
@@ -242,8 +242,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   categoryButtonActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   categoryText: {
     fontSize: 13,
@@ -376,7 +376,7 @@ const styles = StyleSheet.create({
   },
   moreParts: {
     fontSize: 12,
-    color: colors.primary,
+    color: colors.accent,
     marginTop: 4,
     fontWeight: '600',
   },

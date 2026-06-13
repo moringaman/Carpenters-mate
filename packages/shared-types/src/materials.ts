@@ -1,7 +1,13 @@
 export type PartCategory = "sheet" | "solid" | "glass" | "hardware";
 export type SheetMaterial = "mdf" | "plywood";
 export type SolidMaterial = "redwood" | "whitewood";
-export type TimberCategory = SheetMaterial | SolidMaterial;
+
+export enum TimberCategory {
+  MDF = "mdf",
+  PLYWOOD = "plywood",
+  REDWOOD = "redwood",
+  WHITEWOOD = "whitewood",
+}
 
 export type WoodSpecies = "pine" | "oak" | "sapele" | "accoya";
 

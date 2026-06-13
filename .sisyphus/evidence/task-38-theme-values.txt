@@ -1,0 +1,25 @@
+Task 38 — Theme.ts Design Token Integration
+============================================
+Date: 2026-06-13
+
+File: apps/mobile/src/theme.ts
+Status: COMPLETE (was already correctly implemented)
+
+Imports design tokens from @carpenters-mate/shared-types/design-tokens:
+  - colors    (primary scale + semantic flat tokens: accent, background, surface, etc.)
+  - spacing   (xs:4, sm:8, md:16, lg:24, xl:32, 2xl:48, 3xl:64)
+  - typography (fontFamily, fontSize, fontWeight, lineHeight)
+  - radii     (none:0, sm:4, md:8, lg:12, xl:16, full:9999)
+  - shadows   (none, sm, md, lg, card, button)
+  - componentTokens (buttonHeight, inputHeight, iconSize, cardPadding)
+
+Theme interface and createTheme()/useTheme() are implemented and frozen.
+
+Side effect fixes:
+  - TimberPriceCard.tsx: colors.primary → colors.accent (3 occurrences)
+  - EditorScreen.tsx: colors.primary → colors.accent (3 occurrences)
+  - HomeScreen.tsx: colors.primary → colors.accent (2 occurrences)
+  - ResultScreen.tsx: colors.primary → colors.accent (2 occurrences),
+                      colors.warning → colors.warning.DEFAULT (1 occurrence)
+
+Verification: pnpm --filter @carpenters-mate/mobile exec tsc --noEmit → PASS (no errors)

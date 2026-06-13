@@ -6,13 +6,9 @@ import {
   UpdateDateColumn,
   Index,
 } from 'typeorm';
+import { TimberCategory } from '@carpenters-mate/shared-types';
 
-export enum TimberCategory {
-  MDF = 'mdf',
-  PLYWOOD = 'plywood',
-  REDWOOD = 'redwood',
-  WHITEWOOD = 'whitewood',
-}
+export { TimberCategory };
 
 @Entity('timber')
 @Index(['category', 'type', 'size'])

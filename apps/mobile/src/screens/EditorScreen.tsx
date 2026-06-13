@@ -1,31 +1,27 @@
-import React, { useState, useMemo } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  SafeAreaView,
-} from "react-native";
+import React, { useState } from "react";
+import { View, Text, ScrollView, TouchableOpacity, SafeAreaView } from "react-native";
 import Svg, { Rect, Line, Text as SvgText } from "react-native-svg";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp } from "@react-navigation/native";
 
-import {
-  calculateCutList,
-  calculateGlass,
-  calculateSashWeights,
-  calculateBookcaseCutList,
-  calculateCabinetCutList,
-  calculatePanelDoorCutList,
-} from "../utils/geometry";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor } from "@carpenters-mate/geometry-engine";
+import type { Template } from "@carpenters-mate/geometry-engine";
 import { BaseTemplate, BuildResult } from "../types";
-import { colors, shadows } from "../theme";
+import { useTheme } from "../theme";
+import { Button, DimensionInput, SectionHeader, EmptyState } from "../components/ui";
+
+const TEMPLATES: Template[] = [
+  new BoxSashWindow(),
+  new Bookcase(),
+  new Cabinet(),
+  new PanelDoor(),
+];
+
+const TAB_LABELS = ["Box Sash", "Bookcase", "Cabinet", "Panel Door"];
 
 type RootStackParamList = {
   Home: undefined;
-  Editor: { template: BaseTemplate };
+  Editor: { template?: BaseTemplate };
   Result: BuildResult;
 };
 
@@ -35,322 +31,313 @@ type Props = {
 };
 
 export default function EditorScreen({ navigation, route }: Props) {
-  const template = route.params.template;
+  const { colors, spacing, typography, radii, shadows } = useTheme();
 
-  const isBookcase = template.id.startsWith("bookcase");
-  const isCabinet = template.id.startsWith("cabinet");
-  const isPanelDoor = template.id.startsWith("panel");
+  const routeTemplate = route.params?.template;
+  const initialIdx = routeTemplate
+    ? Math.max(0, TEMPLATES.findIndex((t) => t.id === routeTemplate.id))
+    : 0;
 
-  const [values, setValues] = useState(
+  const [selectedIdx, setSelectedIdx] = useState(initialIdx);
+  const template = TEMPLATES[selectedIdx];
+
+  const [values, setValues] = useState<Record<string, number>>(
     Object.fromEntries(template.inputs.map((i) => [i.key, i.default]))
   );
-
-  const [selects, setSelects] = useState(
-    Object.fromEntries(
-      (template.selects || []).map((s) => [s.key, s.default])
-    )
+  const [selects, setSelects] = useState<Record<string, string>>(
+    Object.fromEntries((template.selects ?? []).map((s) => [s.key, s.default]))
   );
 
-  const handleChange = (key: string, val: string) => {
-    const num = Number(val);
-    if (!isNaN(num)) {
-      setValues((prev) => ({ ...prev, [key]: num }));
+  const handleTemplateChange = (idx: number) => {
+    setSelectedIdx(idx);
+    const t = TEMPLATES[idx];
+    setValues(Object.fromEntries(t.inputs.map((i) => [i.key, i.default])));
+    setSelects(Object.fromEntries((t.selects ?? []).map((s) => [s.key, s.default])));
+  };
+
+  const handleCalculate = () => {
+    try {
+      const result = template.build(values, selects);
+      navigation.navigate("Result", result as BuildResult);
+    } catch (err) {
+      console.error("Build failed:", err);
     }
   };
 
-  const handleSelect = (key: string, val: string) => {
-    setSelects((prev) => ({ ...prev, [key]: val }));
-  };
-
-  const cutList = useMemo(() => {
-    if (isBookcase) {
-      return calculateBookcaseCutList(values, selects, template.defaults);
-    }
-    if (isCabinet) {
-      return calculateCabinetCutList(values, selects, template.defaults);
-    }
-    if (isPanelDoor) {
-      return calculatePanelDoorCutList(values, selects, template.defaults);
-    }
-    return calculateCutList(values, template.defaults);
-  }, [values, selects, isBookcase, isCabinet, isPanelDoor, template.defaults]);
-
-  const glass = useMemo(
-    () => calculateGlass(values, template.defaults),
-    [values, template.defaults]
-  );
-
-  const weights = useMemo(() => {
-    if (isBookcase || isCabinet || isPanelDoor) {
-      return null;
-    }
-    return calculateSashWeights(
-      glass,
-      values.timberThickness,
-      selects.woodSpecies || "pine"
-    );
-  }, [glass, values.timberThickness, selects.woodSpecies, isBookcase, isCabinet, isPanelDoor]);
-
-  const handleGenerate = () => {
-    navigation.navigate("Result", {
-      templateId: template.id,
-      inputs: values,
-      selects,
-      defaults: template.defaults,
-      cutList,
-      glass,
-      weights,
-    } as BuildResult);
-  };
-
-  const scale = 0.15;
-  const frameW = values.W * scale;
-  const frameH = values.H * scale;
-  const padding = 30;
-
-  const skirtHeight = isBookcase ? (values.skirtHeight || 0) * scale : 0;
-  const platformHeight = isBookcase ? (values.platformHeight || 0) * scale : 0;
-  const caseHeight = frameH - skirtHeight - platformHeight;
+  const W = values.W ?? 900;
+  const H = values.H ?? 1200;
+  const SVG_MAX = 200;
+  const scale = Math.min(SVG_MAX / Math.max(W, 1), SVG_MAX / Math.max(H, 1)) * 0.85;
+  const fW = W * scale;
+  const fH = H * scale;
+  const PAD = 28;
+  const svgW = fW + PAD * 2;
+  const svgH = fH + PAD * 2;
+  const stileW = (template.defaults.stileWidth ?? 44) * scale;
+  const railW = (template.defaults.railWidth ?? 44) * scale;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView style={styles.scroll}>
-        <Text style={styles.title}>{template.name}</Text>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <View
+        style={{
+          flexDirection: "row",
+          backgroundColor: colors.surface,
+          paddingHorizontal: spacing.sm,
+          paddingVertical: spacing.xs,
+          borderBottomWidth: 1,
+          borderBottomColor: colors.border,
+          gap: spacing.xs,
+          ...shadows.sm,
+        }}
+      >
+        {TEMPLATES.map((t, i) => (
+          <TouchableOpacity
+            key={t.id}
+            style={{
+              flex: 1,
+              paddingVertical: spacing.sm,
+              alignItems: "center",
+              borderRadius: radii.md,
+              backgroundColor:
+                selectedIdx === i ? colors.primary[500] : colors.neutral[100],
+            }}
+            onPress={() => handleTemplateChange(i)}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={{
+                fontSize: typography.fontSize.xs,
+                fontWeight:
+                  selectedIdx === i
+                    ? typography.fontWeight.bold
+                    : typography.fontWeight.medium,
+                color:
+                  selectedIdx === i ? colors.neutral[0] : colors.textSecondary,
+              }}
+            >
+              {TAB_LABELS[i]}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Dimensions</Text>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing["2xl"] }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <SectionHeader title="Dimensions" />
+        <View style={{ marginBottom: spacing.lg }}>
           {template.inputs.map((input) => (
-            <View key={input.key} style={styles.inputRow}>
-              <Text style={styles.label}>
-                {input.label} ({input.unit})
-              </Text>
-              <TextInput
-                style={styles.input}
-                keyboardType="numeric"
-                value={String(values[input.key])}
-                onChangeText={(v) => handleChange(input.key, v)}
-              />
-            </View>
+            <DimensionInput
+              key={input.key}
+              label={input.label}
+              value={values[input.key] ?? input.default}
+              onChange={(v) => setValues((prev) => ({ ...prev, [input.key]: v }))}
+              unit="mm"
+            />
           ))}
         </View>
 
-        {template.selects && template.selects.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Materials</Text>
-            {template.selects.map((select) => (
-              <View key={select.key} style={styles.inputRow}>
-                <Text style={styles.label}>{select.label}</Text>
-                <View style={styles.selectRow}>
-                  {select.options.map((opt) => (
-                    <TouchableOpacity
-                      key={opt.value}
-                      style={[
-                        styles.selectOption,
-                        selects[select.key] === opt.value &&
-                          styles.selectOptionActive,
-                      ]}
-                      onPress={() => handleSelect(select.key, opt.value)}
-                    >
-                      <Text
-                        style={[
-                          styles.selectText,
-                          selects[select.key] === opt.value &&
-                            styles.selectTextActive,
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+        {(template.selects ?? []).length > 0 && (
+          <>
+            <SectionHeader title="Materials" />
+            <View style={{ marginBottom: spacing.lg }}>
+              {(template.selects ?? []).map((select) => (
+                <View key={select.key} style={{ marginBottom: spacing.md }}>
+                  <Text
+                    style={{
+                      fontSize: typography.fontSize.sm,
+                      color: colors.textSecondary,
+                      marginBottom: spacing.xs,
+                      fontWeight: typography.fontWeight.medium,
+                    }}
+                  >
+                    {select.label}
+                  </Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+                    {select.options.map((opt) => {
+                      const active = selects[select.key] === opt.value;
+                      return (
+                        <TouchableOpacity
+                          key={opt.value}
+                          style={{
+                            paddingVertical: spacing.sm,
+                            paddingHorizontal: spacing.md,
+                            borderRadius: radii.lg,
+                            borderWidth: 1.5,
+                            borderColor: active ? colors.primary[500] : colors.inputBorder,
+                            backgroundColor: active ? colors.primary[50] : colors.surface,
+                          }}
+                          onPress={() =>
+                            setSelects((prev) => ({ ...prev, [select.key]: opt.value }))
+                          }
+                          activeOpacity={0.75}
+                        >
+                          <Text
+                            style={{
+                              fontSize: typography.fontSize.sm,
+                              color: active ? colors.primary[600] : colors.text,
+                              fontWeight: active
+                                ? typography.fontWeight.semibold
+                                : typography.fontWeight.medium,
+                            }}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                 </View>
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
+          </>
         )}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Preview</Text>
-          <View style={styles.diagram}>
-            <Svg
-              width={frameW + padding * 2}
-              height={frameH + padding * 2}
-              viewBox={`-${padding} -${padding} ${frameW + padding * 2} ${
-                frameH + padding * 2
-              }`}
+        <SectionHeader title="Preview" />
+        <View
+          style={{
+            backgroundColor: colors.backgroundWarm,
+            borderRadius: radii.xl,
+            borderWidth: 1,
+            borderColor: colors.border,
+            alignItems: "center",
+            justifyContent: "center",
+            padding: spacing.md,
+            marginBottom: spacing.lg,
+            ...shadows.sm,
+          }}
+        >
+          <Svg width={svgW} height={svgH}>
+            <Rect
+              x={PAD}
+              y={PAD}
+              width={fW}
+              height={fH}
+              stroke={colors.neutral[700]}
+              strokeWidth={3}
+              fill="none"
+            />
+
+            {template.id === "box-sash" ? (
+              <>
+                <Rect
+                  x={PAD + stileW}
+                  y={PAD + railW}
+                  width={fW - stileW * 2}
+                  height={fH / 2 - railW * 1.5}
+                  stroke={colors.primary[500]}
+                  strokeWidth={1.5}
+                  fill={colors.primary[100]}
+                  fillOpacity={0.5}
+                />
+                <Rect
+                  x={PAD + stileW}
+                  y={PAD + fH / 2 + railW * 0.5}
+                  width={fW - stileW * 2}
+                  height={fH / 2 - railW * 1.5}
+                  stroke={colors.primary[500]}
+                  strokeWidth={1.5}
+                  fill={colors.primary[100]}
+                  fillOpacity={0.5}
+                />
+                <Line
+                  x1={PAD}
+                  y1={PAD + fH / 2}
+                  x2={PAD + fW}
+                  y2={PAD + fH / 2}
+                  stroke={colors.neutral[600]}
+                  strokeWidth={2.5}
+                />
+                <Rect
+                  x={PAD + stileW / 2}
+                  y={PAD + railW / 2}
+                  width={fW - stileW}
+                  height={fH / 2 - railW / 2}
+                  stroke={colors.neutral[500]}
+                  strokeWidth={1}
+                  fill="none"
+                />
+                <Rect
+                  x={PAD + stileW / 2}
+                  y={PAD + fH / 2}
+                  width={fW - stileW}
+                  height={fH / 2 - railW / 2}
+                  stroke={colors.neutral[500]}
+                  strokeWidth={1}
+                  fill="none"
+                />
+              </>
+            ) : (
+              <Rect
+                x={PAD + stileW}
+                y={PAD + railW}
+                width={fW - stileW * 2}
+                height={fH - railW * 2}
+                stroke={colors.neutral[400]}
+                strokeWidth={1}
+                strokeDasharray="6,4"
+                fill={colors.neutral[50]}
+                fillOpacity={0.4}
+              />
+            )}
+
+            <Line
+              x1={PAD}
+              y1={PAD - 12}
+              x2={PAD + fW}
+              y2={PAD - 12}
+              stroke={colors.textLight}
+              strokeWidth={1}
+            />
+            <SvgText
+              x={PAD + fW / 2}
+              y={PAD - 15}
+              fontSize={9}
+              fill={colors.textLight}
+              textAnchor="middle"
             >
-              {isBookcase ? (
-                <>
-                  <Rect
-                    x={0}
-                    y={platformHeight}
-                    width={frameW}
-                    height={caseHeight}
-                    stroke="#8B4513"
-                    strokeWidth={3}
-                    fill="none"
-                  />
-                  <Rect
-                    x={0}
-                    y={platformHeight + caseHeight - skirtHeight}
-                    width={frameW}
-                    height={skirtHeight}
-                    stroke="#654321"
-                    strokeWidth={2}
-                    fill="none"
-                  />
-                  <Line
-                    x1={0}
-                    y1={platformHeight}
-                    x2={frameW}
-                    y2={platformHeight}
-                    stroke="#333"
-                    strokeWidth={2}
-                  />
-                </>
-              ) : (
-                <>
-                  <Rect
-                    x={0}
-                    y={0}
-                    width={frameW}
-                    height={frameH}
-                    stroke="#333"
-                    strokeWidth={3}
-                    fill="none"
-                  />
-                  <Rect
-                    x={(template.defaults?.stileWidth || 50) * scale}
-                    y={(template.defaults?.railWidth || 50) * scale}
-                    width={
-                      frameW - (template.defaults?.stileWidth || 50) * scale * 2
-                    }
-                    height={
-                      frameH - (template.defaults?.railWidth || 50) * scale * 2
-                    }
-                    stroke="#2563eb"
-                    strokeWidth={2}
-                    fill="none"
-                  />
-                  <Line
-                    x1={frameW / 2}
-                    y1={0}
-                    x2={frameW / 2}
-                    y2={frameH}
-                    stroke="#666"
-                    strokeDasharray="5,5"
-                  />
-                </>
-              )}
-              <SvgText
-                x={frameW / 2}
-                y={-5}
-                fontSize={12}
-                fill="#333"
-                textAnchor="middle"
-              >
-                {values.W}mm
-              </SvgText>
-              <SvgText
-                x={-10}
-                y={frameH / 2}
-                fontSize={12}
-                fill="#333"
-                textAnchor="middle"
-                rotation={-90}
-              >
-                {values.H}mm
-              </SvgText>
-            </Svg>
-          </View>
-        </View>
+              {W}mm
+            </SvgText>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Calculated Values</Text>
-          {isBookcase ? (
-            <View style={styles.resultRow}>
-              <Text>Parts Generated:</Text>
-              <Text style={styles.result}>{cutList.length} items</Text>
-            </View>
-          ) : (
-            <>
-              <View style={styles.resultRow}>
-                <Text>Glass Size:</Text>
-                <Text style={styles.result}>
-                  {glass.height}mm x {glass.width}mm
-                </Text>
-              </View>
-              <View style={styles.resultRow}>
-                <Text>Total Weight:</Text>
-                <Text style={styles.result}>{weights?.totalWeight}kg</Text>
-              </View>
-            </>
-          )}
+            <Line
+              x1={PAD - 12}
+              y1={PAD}
+              x2={PAD - 12}
+              y2={PAD + fH}
+              stroke={colors.textLight}
+              strokeWidth={1}
+            />
+            <SvgText
+              x={PAD - 18}
+              y={PAD + fH / 2}
+              fontSize={9}
+              fill={colors.textLight}
+              textAnchor="middle"
+              rotation={-90}
+              originX={PAD - 18}
+              originY={PAD + fH / 2}
+            >
+              {H}mm
+            </SvgText>
+          </Svg>
         </View>
-
-        <TouchableOpacity style={styles.button} onPress={handleGenerate}>
-          <Text style={styles.buttonText}>Generate Cut List</Text>
-        </TouchableOpacity>
       </ScrollView>
+
+      <View
+        style={{
+          backgroundColor: colors.surface,
+          borderTopWidth: 1,
+          borderTopColor: colors.border,
+          padding: spacing.md,
+          ...shadows.md,
+        }}
+      >
+        <Button variant="primary" size="lg" onPress={handleCalculate} style={{ alignSelf: "stretch" }}>
+          Calculate
+        </Button>
+      </View>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  scroll: { padding: 20 },
-  title: { fontSize: 26, fontWeight: "800", marginBottom: 20, color: colors.accent },
-  section: { marginBottom: 24 },
-  sectionTitle: { fontSize: 13, fontWeight: "700", marginBottom: 12, color: colors.textLight, letterSpacing: 1, textTransform: "uppercase" },
-  inputRow: { marginBottom: 16 },
-  label: { fontSize: 14, color: colors.textSecondary, marginBottom: 6, fontWeight: "500" },
-  input: {
-    borderWidth: 1.5,
-    borderColor: colors.inputBorder,
-    borderRadius: 10,
-    padding: 14,
-    fontSize: 16,
-    backgroundColor: colors.surface,
-    color: colors.text,
-  },
-  diagram: {
-    alignItems: "center",
-    padding: 20,
-    backgroundColor: colors.backgroundWarm,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  resultRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  result: { fontWeight: "700", color: colors.primaryDark },
-  selectRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  selectOption: {
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: colors.inputBorder,
-    backgroundColor: colors.surface,
-  },
-  selectOptionActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  selectText: { fontSize: 14, color: colors.text, fontWeight: "500" },
-  selectTextActive: { color: colors.text, fontWeight: "700" },
-  button: {
-    backgroundColor: colors.primary,
-    padding: 18,
-    borderRadius: 14,
-    alignItems: "center",
-    marginTop: 8,
-    marginBottom: 40,
-    ...shadows.button,
-  },
-  buttonText: { color: colors.text, fontSize: 17, fontWeight: "700", letterSpacing: 0.5 },
-});

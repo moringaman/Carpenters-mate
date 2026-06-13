@@ -1,0 +1,30 @@
+T36 — Mobile app wired to @carpenters-mate/geometry-engine
+===========================================================
+Date: 2026-06-13
+
+CHANGES MADE:
+1. apps/mobile/package.json
+   - Added: "@carpenters-mate/geometry-engine": "workspace:*"
+   - Added: "@carpenters-mate/shared-types": "workspace:*"
+
+2. apps/mobile/tsconfig.json
+   - Added paths:
+     "@carpenters-mate/geometry-engine": ["../../packages/geometry-engine/src/index.ts"]
+     "@carpenters-mate/geometry-engine/*": ["../../packages/geometry-engine/src/*"]
+
+3. apps/mobile/src/screens/EditorScreen.tsx
+   - REMOVED: import { calculateCutList, calculateGlass, calculateSashWeights,
+               calculateBookcaseCutList, calculateCabinetCutList, calculatePanelDoorCutList }
+               from '../utils/geometry'
+   - REMOVED: import { BaseTemplate, BuildResult } from '../types'
+   - ADDED:   import { BoxSashWindow, Bookcase, Cabinet, PanelDoor } from '@carpenters-mate/geometry-engine'
+   - ADDED:   import type { Template } from '@carpenters-mate/geometry-engine'
+   - ADDED:   import { BaseTemplate, BuildResult } from '@carpenters-mate/shared-types'
+   - Replaced separate cutList/glass/weights useMemos with:
+       engine = useMemo → selects BoxSashWindow | Bookcase | Cabinet | PanelDoor
+       buildResult = useMemo → engine.build(values, selects)
+       cutList, glass, weights derived from buildResult
+   - Fixed pre-existing bug: colors.primary (nested scale object) → colors.accent (string)
+
+VERIFICATION:
+  pnpm --filter @carpenters-mate/mobile exec tsc --noEmit → PASS (no output, exit 0)

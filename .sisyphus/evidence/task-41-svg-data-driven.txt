@@ -1,0 +1,20 @@
+T41 — EditorScreen redesign complete
+
+File: apps/mobile/src/screens/EditorScreen.tsx
+
+Changes:
+- Removed all StyleSheet.create usage; all styles now use useTheme() tokens
+- Added segmented control template selector (4 options: Box Sash, Bookcase, Cabinet, Panel Door)
+- Imports geometry engine classes directly: BoxSashWindow, Bookcase, Cabinet, PanelDoor
+- Template instances stored in module-level TEMPLATES constant
+- Input section uses DimensionInput component from ../components/ui
+- Materials section uses touchable chip selectors with theme tokens
+- SVG preview using react-native-svg:
+  - Box Sash: outer frame + top/bottom sash outlines + glass fill + meeting rail
+  - Other templates: outer frame + dashed interior
+  - H and W dimension annotations via SvgText + Line
+- Bottom bar: Button (variant=primary, size=lg) calls template.build() → navigate to Result
+- template.build() returns BuildResult from @carpenters-mate/geometry-engine
+- Navigation param `template` made optional (backward compat with HomeScreen)
+
+tsc --noEmit: exit code 0

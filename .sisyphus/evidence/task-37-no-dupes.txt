@@ -1,0 +1,35 @@
+T37 — API wired to @carpenters-mate/shared-types (no duplicate TimberCategory)
+===============================================================================
+Date: 2026-06-13
+
+CHANGES MADE:
+1. packages/shared-types/src/materials.ts
+   - REMOVED: type TimberCategory = SheetMaterial | SolidMaterial
+   - ADDED:   enum TimberCategory { MDF = "mdf", PLYWOOD = "plywood", REDWOOD = "redwood", WHITEWOOD = "whitewood" }
+   - Reason: API uses TimberCategory.MDF etc. (runtime dot notation) — requires real enum
+
+2. packages/shared-types compiled to dist/
+   - pnpm --filter @carpenters-mate/shared-types exec tsc
+   - dist/ now contains: index.d.ts, materials.d.ts, geometry.d.ts, etc.
+
+3. apps/api/package.json
+   - Added: "@carpenters-mate/shared-types": "workspace:*"
+
+4. apps/api/tsconfig.json
+   - Added: "baseUrl": "."
+   - Added paths (pointing to compiled dist/ to avoid rootDir conflict):
+     "@carpenters-mate/shared-types": ["../../packages/shared-types/dist/index"]
+     "@carpenters-mate/shared-types/*": ["../../packages/shared-types/dist/*"]
+
+5. apps/api/src/timber/timber.entity.ts
+   - REMOVED: local enum TimberCategory { MDF = 'mdf', ... }
+   - ADDED:   import { TimberCategory } from '@carpenters-mate/shared-types'
+   - ADDED:   export { TimberCategory } (re-export so timber.service.ts import unchanged)
+
+DUPLICATE CHECK:
+  - TimberCategory now defined ONCE in packages/shared-types/src/materials.ts
+  - apps/api/src/timber/timber.entity.ts imports and re-exports it
+  - apps/api/src/timber/timber.service.ts still imports from './timber.entity' (unchanged)
+
+VERIFICATION:
+  pnpm --filter @carpenters-mate/api build → PASS (exit 0, no errors)
