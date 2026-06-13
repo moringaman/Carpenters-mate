@@ -54,6 +54,15 @@
       "agent": "Sisyphus-Junior",
       "category": "unspecified-high",
       "updated_at": "2026-06-13T12:58:30.054Z"
+    },
+    "todo:46": {
+      "task_key": "todo:46",
+      "task_label": "46",
+      "task_title": "Implement SKU matcher — dimensions → nearest product lookup",
+      "session_id": "ses_13ecfc69affezxvfYT0DRj724B",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-06-13T14:03:44.573Z"
     }
   }
 }

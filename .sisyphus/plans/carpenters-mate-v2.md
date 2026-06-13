@@ -3172,7 +3172,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(mobile): add loading, error, and empty states to pricing data fetch`
   - Files: `apps/mobile/src/services/TimberApiService.ts`, `apps/mobile/src/hooks/usePricing.ts`, `apps/mobile/src/screens/ResultScreen.tsx`
 
-- [ ] 46. Implement SKU matcher — dimensions → nearest product lookup
+- [x] 46. Implement SKU matcher — dimensions → nearest product lookup
 
   **What to do**:
   - Create `packages/pricing-engine/src/matcher.ts`
@@ -3244,7 +3244,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(pricing): implement SKU matcher with dimension-based nearest product lookup`
   - Files: `packages/pricing-engine/src/matcher.ts`, `packages/pricing-engine/src/__tests__/matcher.spec.ts`
 
-- [ ] 47. Implement multi-supplier abstraction — interface + Savoy implementation
+- [x] 47. Implement multi-supplier abstraction — interface + Savoy implementation
 
   **What to do**:
   - Create `packages/pricing-engine/src/suppliers/Supplier.ts`:
@@ -3313,7 +3313,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(pricing): implement multi-supplier abstraction with Savoy integration`
   - Files: `packages/pricing-engine/src/suppliers/`, `packages/pricing-engine/src/PricingEngine.ts`
 
-- [ ] 48. Add price history tracking — price_snapshots table + API endpoint
+- [x] 48. Add price history tracking — price_snapshots table + API endpoint
 
   **What to do**:
   - Create `apps/api/src/timber/price-snapshot.entity.ts`:
@@ -3381,7 +3381,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(api): add price history tracking with snapshots and history endpoint`
   - Files: `apps/api/src/timber/price-snapshot.entity.ts`, `apps/api/src/timber/timber.service.ts`, `apps/api/src/timber/timber.controller.ts`
 
-- [ ] 49. Add "last verified" badge component
+- [x] 49. Add "last verified" badge component
 
   **What to do**:
   - Implement `PriceBadge` component in `apps/mobile/src/components/ui/` per T19 design spec:
@@ -3442,7 +3442,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(mobile): add last-verified price badge with time-based variants`
   - Files: `apps/mobile/src/components/ui/PriceBadge.tsx`
 
-- [ ] 50. Build cost breakdown UI — line items × price with total
+- [x] 50. Build cost breakdown UI — line items × price with total
 
   **What to do**:
   - Create `apps/mobile/src/components/ui/CostBreakdown.tsx`:
@@ -3507,7 +3507,7 @@ Max Concurrent: 15 (Wave 3)
   - Message: `feat(mobile): add cost breakdown UI with line items and total`
   - Files: `apps/mobile/src/components/ui/CostBreakdown.tsx`
 
-- [ ] 51. Wire pricing engine to ResultScreen cost tab
+- [x] 51. Wire pricing engine to ResultScreen cost tab
 
   **What to do**:
   - Update `apps/mobile/src/services/TimberApiService.ts`:
