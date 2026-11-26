@@ -230,7 +230,7 @@ export default function ModelScreen({ route }: Props) {
         </Text>
         <View style={{ flexDirection: "row", marginTop: spacing.md, backgroundColor: colors.neutral[100], borderRadius: radii.md, padding: 4 }}>
           {([["parts", "Parts"], ["steps", "Steps"], ["cut", "Cut list"]] as [PanelTab, string][]).map(([id, label]) => (
-            <TouchableOpacity key={id} onPress={() => setTab(id)} style={{ flex: 1, paddingVertical: 10, borderRadius: radii.sm, alignItems: "center", backgroundColor: tab === id ? colors.surface : "transparent" }}>
+            <TouchableOpacity key={id} onPress={() => { setTab(id); if (id === "steps") setSelectedId(null); }} style={{ flex: 1, paddingVertical: 10, borderRadius: radii.sm, alignItems: "center", backgroundColor: tab === id ? colors.surface : "transparent" }}>
               <Text style={{ fontWeight: tab === id ? "800" : "600", color: tab === id ? colors.accent : colors.textSecondary }}>{label}</Text>
             </TouchableOpacity>
           ))}

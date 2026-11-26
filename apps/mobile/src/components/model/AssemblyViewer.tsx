@@ -25,14 +25,14 @@ const SELECTED = "#1565C0";
 type Orbit = { theta: number; phi: number; radius: number };
 
 export function presetOrbit(preset: CameraPreset, size: number): Orbit {
-  const r = size * 2.1;
+  const r = size * 3;
   switch (preset) {
     case "front": return { theta: 0, phi: 82, radius: r };
     case "back": return { theta: 180, phi: 75, radius: r };
     case "top": return { theta: 0, phi: 8, radius: r };
     case "detail": return { theta: 30, phi: 62, radius: r * 0.65 };
     case "iso":
-    default: return { theta: 35, phi: 62, radius: r };
+    default: return { theta: 35, phi: 66, radius: r };
   }
 }
 
@@ -134,15 +134,15 @@ export const AssemblyViewer = forwardRef<ViewerHandle, Props>(function AssemblyV
         <ambientLight intensity={0.75} />
         <directionalLight position={[2, 4, 3]} intensity={1.6} />
         <directionalLight position={[-3, 2, -2]} intensity={0.5} />
-        <CameraRig target={target} bridge={bridge} />
+        <CameraRig target={target} bridge={bridge} explode={props.explode} />
         <Scene {...props} centre={centre} bridge={bridge} />
-        <Floor y={-centre[1] * S} size={size} />
+        <Floor y={(-centre[1] + Math.min(0, ...model.parts.map((p) => p.explode[1])) * props.explode) * S} size={size} />
       </Canvas>
     </View>
   );
 });
 
-function CameraRig({ target, bridge }: { target: React.MutableRefObject<Orbit>; bridge: React.MutableRefObject<{ camera?: THREE.Camera }> }) {
+function CameraRig({ target, bridge, explode }: { target: React.MutableRefObject<Orbit>; bridge: React.MutableRefObject<{ camera?: THREE.Camera }>; explode: number }) {
   const { camera } = useThree();
   const cur = useRef<Orbit>({ ...target.current });
   bridge.current.camera = camera;
@@ -151,7 +151,8 @@ function CameraRig({ target, bridge }: { target: React.MutableRefObject<Orbit>; 
     const t = target.current, c = cur.current;
     // shortest way round for azimuth
     const dTheta = ((t.theta - c.theta + 540) % 360) - 180;
-    c.theta += dTheta * k; c.phi += (t.phi - c.phi) * k; c.radius += (t.radius - c.radius) * k;
+    c.theta += dTheta * k; c.phi += (t.phi - c.phi) * k; // pull back as the model explodes so parts stay in view
+    c.radius += (t.radius * (1 + explode * 0.9) - c.radius) * k;
     const th = rad(c.theta), ph = rad(c.phi);
     camera.position.set(c.radius * Math.sin(ph) * Math.sin(th), c.radius * Math.cos(ph), c.radius * Math.sin(ph) * Math.cos(th));
     camera.lookAt(0, 0, 0);
