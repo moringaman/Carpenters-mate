@@ -3,7 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensio
 import { RouteProp } from "@react-navigation/native";
 import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter, cutLength, cutListFromModel } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
-import type { AssemblyModel, CameraPreset, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
+import type { AssemblyModel, CameraPreset, Feature, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
 
 import { AssemblyViewer, ViewerHandle, colorFor, explodeOffset } from "../components/model/AssemblyViewer";
 import { Slider } from "../components/model/Slider";
@@ -60,12 +60,22 @@ export default function ModelScreen({ route }: Props) {
   const [tab, setTab] = useState<PanelTab>("parts");
   const [stepIdx, setStepIdx] = useState(0);
   const [preset, setPreset] = useState<CameraPreset>("iso");
+  const [zoom, setZoom] = useState(100);
+  /** Part the camera is framed on ("Zoom to part"); followed as the model explodes. */
+  const [framedId, setFramedId] = useState<string | null>(null);
 
   const steps = model?.steps ?? [];
   const inSteps = tab === "steps" && steps.length > 0;
   const step = inSteps ? steps[stepIdx] : undefined;
 
-  const goPreset = (p: CameraPreset, focus?: Vec3) => { setPreset(p); viewer.current?.setPreset(p, focus); };
+  const goPreset = (p: CameraPreset, focus?: Vec3) => { setPreset(p); setFramedId(null); viewer.current?.setPreset(p, focus); };
+  /** "id" frames a part; "id#n" frames feature n of that part. */
+  const frameTarget = (target: string, keepDistance?: boolean) => {
+    const [id, f] = target.split("#");
+    if (f !== undefined) viewer.current?.frameFeature(id, Number(f), { keepDistance });
+    else viewer.current?.frameParts([id], { keepDistance });
+  };
+  const zoomTo = (target: string) => { setFramedId(target); frameTarget(target); };
   // A close-up follows its part as the model explodes: shift the focus by the
   // explode offset of the step part nearest to it.
   const twoStage = useMemo(() => !!model?.parts.some((p) => p.explode2), [model]);
@@ -80,7 +90,10 @@ export default function ModelScreen({ route }: Props) {
     return [f[0] + o[0], f[1] + o[1], f[2] + o[2]];
   };
   useEffect(() => { if (step) goPreset(step.camera, stepFocus()); }, [step?.n]);
-  useEffect(() => { if (step?.focus) viewer.current?.setPreset(step.camera, stepFocus()); }, [explode]);
+  useEffect(() => {
+    if (framedId) frameTarget(framedId, true);
+    else if (step?.focus) viewer.current?.setPreset(step.camera, stepFocus());
+  }, [explode]);
 
   // Step visibility: earlier steps faded, current step highlighted, later hidden.
   const { highlightIds, fadedIds, hiddenIds } = useMemo(() => {
@@ -149,7 +162,19 @@ export default function ModelScreen({ route }: Props) {
           dimensions={step?.dimensions}
           onSelect={onSelect}
           tiltAngle={tilt * MAX_TILT}
+          onZoomChange={setZoom}
         />
+      </View>
+      {/* Zoom controls: big targets for a tablet */}
+      <View pointerEvents="box-none" style={[styles.zoomCol, { top: spacing.md, right: spacing.md }]}>
+        <ZoomButton label="+" onPress={() => viewer.current?.zoomBy(1.5)} accessibilityLabel="Zoom in" />
+        <ZoomButton label="−" onPress={() => viewer.current?.zoomBy(1 / 1.5)} accessibilityLabel="Zoom out" />
+        <ZoomButton label="Fit" small onPress={() => { setFramedId(null); viewer.current?.fit(); }} accessibilityLabel="Fit the whole model" />
+        <View style={[styles.zoomBadge, { borderRadius: radii.sm }]}>
+          <Text style={{ fontWeight: "700", color: colors.text, fontVariant: ["tabular-nums"], fontSize: 13 }}>
+            {zoom >= 1000 ? `${(zoom / 100).toFixed(0)}×` : `${zoom}%`}
+          </Text>
+        </View>
       </View>
       {/* Overlay toolbar */}
       <View pointerEvents="box-none" style={[styles.overlayTop, { padding: spacing.md }]}>
@@ -158,7 +183,7 @@ export default function ModelScreen({ route }: Props) {
             chip(p[0].toUpperCase() + p.slice(1), preset === p, () => goPreset(p), p))}
         </View>
         <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs, marginTop: 6 }}>
-          Drag to orbit · pinch to zoom · tap a part
+          Drag to orbit · pinch or double-tap to zoom · two fingers to pan · tap a part
         </Text>
       </View>
       <View style={[styles.overlayBottom, { margin: spacing.md, padding: spacing.md, borderRadius: radii.lg, backgroundColor: "rgba(255,255,255,0.92)" }]}>
@@ -199,7 +224,7 @@ export default function ModelScreen({ route }: Props) {
   const partsTab = (
     <>
       {optionsBlock}
-      {selected ? <PartDetail part={selected} model={model} /> : (
+      {selected ? <PartDetail part={selected} model={model} onZoom={zoomTo} framed={framedId} /> : (
         <Text style={{ color: colors.textSecondary, marginBottom: spacing.md }}>Tap a part in the model or the list to see its size.</Text>
       )}
       {groupParts(model.parts).map(([group, parts]) => (
@@ -317,6 +342,15 @@ export default function ModelScreen({ route }: Props) {
   );
 }
 
+const FACE_LABEL: Record<string, string> = { "end-left": "left end", "end-right": "right end", "edge-top": "top edge", "edge-bottom": "bottom edge", face: "face", back: "back" };
+
+/** "tenon left end", numbered when a part has several alike ("mortise bottom edge 2"). */
+function featureLabel(f: Feature, all: Feature[], idx: number): string {
+  const base = `${f.type} ${FACE_LABEL[f.face] ?? f.face}`;
+  const same = all.filter((x) => x.type === f.type && x.face === f.face);
+  return same.length > 1 ? `${base} ${same.indexOf(f) + 1}` : base;
+}
+
 /** ["tenon", "tenon", "rebate"] → "tenon ×2, rebate" */
 function summarise(items: string[]): string {
   const counts = new Map<string, number>();
@@ -330,9 +364,11 @@ function groupParts(parts: PartInstance[]): [string, PartInstance[]][] {
   return [...m.entries()];
 }
 
-function PartDetail({ part, model }: { part: PartInstance; model: AssemblyModel }) {
+function PartDetail({ part, model, onZoom, framed }: { part: PartInstance; model: AssemblyModel; onZoom: (target: string) => void; framed: string | null }) {
   const { colors, spacing, radii, typography } = useTheme();
   const joints = model.joints.filter((j) => j.parts.includes(part.id));
+  // tenons, horns and mortises get their own close-up buttons (pin holes are too many to list)
+  const jointFeatures = part.features.map((f, i) => ({ f, i })).filter(({ f }) => f.type === "tenon" || f.type === "horn" || f.type === "mortise").slice(0, 6);
   return (
     <View style={{ backgroundColor: colors.surface, borderRadius: radii.lg, padding: spacing.md, marginBottom: spacing.md, borderWidth: 2, borderColor: "#1565C0" }}>
       <Text style={{ fontSize: typography.fontSize.xl, fontWeight: "800", color: colors.text }}>{part.name}</Text>
@@ -356,7 +392,50 @@ function PartDetail({ part, model }: { part: PartInstance; model: AssemblyModel 
           Joints: {summarise(joints.map((j) => j.type.replace("-", " ")))}
         </Text>
       )}
+      <TouchableOpacity
+        onPress={() => onZoom(part.id)}
+        accessibilityLabel={`Zoom to ${part.name}`}
+        style={{ marginTop: spacing.md, paddingVertical: 14, borderRadius: radii.md, alignItems: "center", backgroundColor: framed === part.id ? "#0D47A1" : "#1565C0" }}
+      >
+        <Text style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>{framed === part.id ? "⌖ Zoomed to part" : "⌖ Zoom to part"}</Text>
+      </TouchableOpacity>
+      {jointFeatures.length > 0 && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: spacing.sm, gap: spacing.xs }}>
+          {jointFeatures.map(({ f, i }) => {
+            const t = `${part.id}#${i}`;
+            const on = framed === t;
+            return (
+              <TouchableOpacity
+                key={t}
+                onPress={() => onZoom(t)}
+                style={{ paddingVertical: 12, paddingHorizontal: 14, borderRadius: radii.md, borderWidth: 1.5, borderColor: "#1565C0", backgroundColor: on ? "#E3F0FD" : colors.surface }}
+              >
+                <Text style={{ color: "#1565C0", fontWeight: "700" }}>⌖ {featureLabel(f, jointFeatures.map((x) => x.f), i)}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
     </View>
+  );
+}
+
+function ZoomButton({ label, onPress, small, accessibilityLabel }: { label: string; onPress: () => void; small?: boolean; accessibilityLabel: string }) {
+  const { colors, radii } = useTheme();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={6}
+      style={{
+        width: 60, height: 60, marginBottom: 10, borderRadius: radii.lg, alignItems: "center", justifyContent: "center",
+        backgroundColor: "rgba(255,255,255,0.95)", borderWidth: 1, borderColor: colors.border,
+        shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 3,
+      }}
+    >
+      <Text style={{ fontSize: small ? 17 : 30, fontWeight: "800", color: colors.text, lineHeight: small ? 22 : 34 }}>{label}</Text>
+    </TouchableOpacity>
   );
 }
 
@@ -390,6 +469,8 @@ function NavButton({ label, onPress, disabled, primary }: { label: string; onPre
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   overlayTop: { position: "absolute", top: 0, left: 0, right: 0 },
+  zoomCol: { position: "absolute", alignItems: "center" },
+  zoomBadge: { backgroundColor: "rgba(255,255,255,0.9)", paddingHorizontal: 8, paddingVertical: 4, minWidth: 60, alignItems: "center" },
   overlayBottom: { position: "absolute", bottom: 0, left: 0, right: 0, maxWidth: 520 },
   groupTitle: { fontSize: 12, fontWeight: "700", letterSpacing: 1.2, textTransform: "uppercase", color: "#918A7E", marginBottom: 6 },
   row: { flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, marginBottom: 6 },
