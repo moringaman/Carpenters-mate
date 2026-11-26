@@ -107,7 +107,8 @@ export class TimberService {
 
   async getLatestScrapeDate(): Promise<Date | null> {
     const latest = await this.timberRepository.findOne({
-      order: { updatedAt: 'DESC' },
+      where: {},
+      order: { updatedAt: 'DESC' as const },
     });
     return latest?.updatedAt || null;
   }
