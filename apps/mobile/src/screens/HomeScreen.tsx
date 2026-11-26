@@ -9,10 +9,8 @@ import {
 } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
-import { BoxSashTemplate } from "../templates/BoxSashTemplate";
-import { BookcaseTemplate } from "../templates/BookcaseTemplate";
-import { CabinetTemplate } from "../templates/CabinetTemplate";
-import { PanelDoorTemplate } from "../templates/PanelDoorTemplate";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor } from "@carpenters-mate/geometry-engine";
+import type { Template } from "@carpenters-mate/geometry-engine";
 import { BaseTemplate } from "../types";
 import { colors, shadows } from "../theme";
 
@@ -26,7 +24,10 @@ type Props = {
   navigation: NativeStackNavigationProp<RootStackParamList, "Home">;
 };
 
-const templates: BaseTemplate[] = [BoxSashTemplate, BookcaseTemplate, CabinetTemplate, PanelDoorTemplate];
+// Template metadata comes straight from the geometry engine (single source of truth).
+const templates: BaseTemplate[] = ([new BoxSashWindow(), new Bookcase(), new Cabinet(), new PanelDoor()] as Template[]).map(
+  ({ id, name, description, inputs, selects, defaults }) => ({ id, name, description, inputs, selects, defaults })
+);
 
 export default function HomeScreen({ navigation }: Props) {
   return (
