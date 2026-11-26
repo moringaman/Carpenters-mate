@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from "react-native";
 import { RouteProp } from "@react-navigation/native";
 import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter, cutLength, cutListFromModel } from "@carpenters-mate/geometry-engine";
+import { InputError, validateInputs } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
 import type { AssemblyModel, CameraPreset, Feature, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
 
 import { AssemblyViewer, ViewerHandle, colorFor, explodeOffset } from "../components/model/AssemblyViewer";
 import { Slider } from "../components/model/Slider";
+import { SizeFields } from "../components/SizeFields";
 import { useTheme } from "../theme";
 
 const TEMPLATES: Template[] = [new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor()];
@@ -22,7 +24,7 @@ export type ModelParams = {
 
 type Props = { route: RouteProp<{ Model: ModelParams | undefined }, "Model"> };
 
-type PanelTab = "parts" | "steps" | "cut";
+type PanelTab = "parts" | "sizes" | "steps" | "cut";
 
 /** Below this width the viewport and panel stack vertically (phones, portrait). */
 const WIDE_BREAKPOINT = 768;
@@ -43,15 +45,44 @@ export default function ModelScreen({ route }: Props) {
   const [selects, setSelects] = useState<Record<string, string>>(
     () => ({ ...Object.fromEntries((template.selects ?? []).map((s) => [s.key, s.default])), ...(params.selects ?? {}) }),
   );
-  const { model, error } = useMemo((): { model: AssemblyModel | null; error?: string } => {
+  // Sizes can be edited live too: `values` follows the fields, `applied` follows
+  // it ~300 ms later (only while every value is in range) and drives the model.
+  const [values, setValues] = useState<Record<string, number>>(
+    () => ({ ...Object.fromEntries(template.inputs.map((i) => [i.key, i.default])), ...(params.inputs ?? {}) }),
+  );
+  const [applied, setApplied] = useState(values);
+  const rangeErrors = useMemo(
+    () => Object.fromEntries(validateInputs(template.inputs, values).map((p) => [p.key, p.message])) as Record<string, string>,
+    [template, values],
+  );
+  useEffect(() => {
+    if (Object.keys(rangeErrors).length) return;
+    const t = setTimeout(() => setApplied(values), 300);
+    return () => clearTimeout(t);
+  }, [values, rangeErrors]);
+
+  // A size or option the template rejects keeps the last good model on screen with the reason.
+  const lastGood = useRef<AssemblyModel | null>(null);
+  const { model, error, errorKey } = useMemo((): { model: AssemblyModel | null; error?: string; errorKey?: string } => {
     if (!template.model) return { model: null };
-    const inputs = params.inputs ?? Object.fromEntries(template.inputs.map((i) => [i.key, i.default]));
     try {
-      return { model: template.model(inputs, selects) };
+      const m = template.model(applied, selects);
+      lastGood.current = m;
+      return { model: m };
     } catch (e) {
-      return { model: null, error: (e as Error).message };
+      const key = e instanceof InputError && template.inputs.some((i) => i.key === e.key) ? e.key : "_";
+      return { model: lastGood.current, error: (e as Error).message, errorKey: key };
     }
-  }, [template, params.inputs, selects]);
+  }, [template, applied, selects]);
+  const sizeFieldErrors = useMemo(() => {
+    const out = { ...rangeErrors };
+    if (error && errorKey && values === applied) out[errorKey] = error;
+    return out;
+  }, [rangeErrors, error, errorKey, values, applied]);
+  const resetSizes = () => {
+    const d = Object.fromEntries(template.inputs.map((i) => [i.key, i.default]));
+    setValues(d); setApplied(d);
+  };
 
   const viewer = useRef<ViewerHandle>(null);
   const [explode, setExplode] = useState(0);
@@ -65,6 +96,7 @@ export default function ModelScreen({ route }: Props) {
   const [framedId, setFramedId] = useState<string | null>(null);
 
   const steps = model?.steps ?? [];
+  useEffect(() => { if (stepIdx > 0 && stepIdx >= steps.length) setStepIdx(Math.max(0, steps.length - 1)); }, [steps.length]);
   const inSteps = tab === "steps" && steps.length > 0;
   const step = inSteps ? steps[stepIdx] : undefined;
 
@@ -123,10 +155,10 @@ export default function ModelScreen({ route }: Props) {
         </Text>
         {error && (
           <TouchableOpacity
-            onPress={() => setSelects(Object.fromEntries((template.selects ?? []).map((s) => [s.key, s.default])))}
+            onPress={() => { setSelects(Object.fromEntries((template.selects ?? []).map((s) => [s.key, s.default]))); resetSizes(); }}
             style={{ marginTop: spacing.md, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.accent }}
           >
-            <Text style={{ color: "#fff", fontWeight: "700" }}>Reset options</Text>
+            <Text style={{ color: "#fff", fontWeight: "700" }}>Reset options and sizes</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -246,6 +278,33 @@ export default function ModelScreen({ route }: Props) {
     </>
   );
 
+  const sizesTab = (
+    <>
+      <Text style={{ color: colors.textSecondary, marginBottom: spacing.md }}>
+        Change a size and the model and cut list rebuild as you type.
+      </Text>
+      <SizeFields
+        template={template}
+        values={values}
+        errors={sizeFieldErrors}
+        compact
+        columns={wide ? 2 : 1}
+        onChange={(k, v) => setValues((prev) => ({ ...prev, [k]: v }))}
+      />
+      {(Object.keys(rangeErrors).length > 0 || error) && (
+        <Text style={{ color: colors.textSecondary, marginTop: spacing.sm, fontSize: typography.fontSize.xs }}>
+          Showing the last model that worked until the sizes are fixed.
+        </Text>
+      )}
+      <TouchableOpacity
+        onPress={resetSizes}
+        style={{ alignSelf: "flex-start", marginTop: spacing.md, paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}
+      >
+        <Text style={{ fontWeight: "700", color: colors.text }}>Reset all sizes</Text>
+      </TouchableOpacity>
+    </>
+  );
+
   const stepsTab = step && (
     <>
       <Text style={{ color: colors.textSecondary, fontWeight: "600" }}>Step {step.n} of {steps.length}</Text>
@@ -318,16 +377,22 @@ export default function ModelScreen({ route }: Props) {
         <Text style={{ color: colors.textSecondary }}>
           {model.overall.width} W × {model.overall.height} H × {model.overall.depth} D mm · {model.parts.length} parts
         </Text>
+        {error && tab !== "sizes" && (
+          <TouchableOpacity onPress={() => setTab(errorKey === "_" ? "parts" : "sizes")} style={{ marginTop: spacing.sm, padding: spacing.sm, borderRadius: radii.md, backgroundColor: colors.error.light }}>
+            <Text style={{ color: colors.error.DEFAULT, fontWeight: "600" }}>{error} · showing the last model that worked</Text>
+          </TouchableOpacity>
+        )}
         <View style={{ flexDirection: "row", marginTop: spacing.md, backgroundColor: colors.neutral[100], borderRadius: radii.md, padding: 4 }}>
-          {([["parts", "Parts"], ["steps", "Steps"], ["cut", "Cut list"]] as [PanelTab, string][]).map(([id, label]) => (
+          {([["parts", "Parts"], ["sizes", "Sizes"], ["steps", "Steps"], ["cut", "Cut list"]] as [PanelTab, string][]).map(([id, label]) => (
             <TouchableOpacity key={id} onPress={() => { setTab(id); if (id === "steps") setSelectedId(null); }} style={{ flex: 1, paddingVertical: 10, borderRadius: radii.sm, alignItems: "center", backgroundColor: tab === id ? colors.surface : "transparent" }}>
               <Text style={{ fontWeight: tab === id ? "800" : "600", color: tab === id ? colors.accent : colors.textSecondary }}>{label}</Text>
             </TouchableOpacity>
           ))}
         </View>
       </View>
-      <ScrollView contentContainerStyle={{ padding: spacing.md, paddingTop: spacing.xs }}>
+      <ScrollView contentContainerStyle={{ padding: spacing.md, paddingTop: spacing.xs }} keyboardShouldPersistTaps="handled">
         {tab === "parts" && partsTab}
+        {tab === "sizes" && sizesTab}
         {tab === "steps" && stepsTab}
         {tab === "cut" && cutTab}
       </ScrollView>

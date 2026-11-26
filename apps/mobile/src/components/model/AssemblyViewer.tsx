@@ -147,6 +147,9 @@ export const AssemblyViewer = forwardRef<ViewerHandle, Props>(function AssemblyV
   };
 
   /** Scene point under a screen point: the nearest visible part, else the plane through the look-at point. */
+  // the model's size changed (sizes edited): keep the camera, re-report the zoom level
+  useEffect(() => { setOrbit(target.current); }, [halfDiag]);
+
   const pointAt = (x: number, y: number): THREE.Vector3 => {
     const { camera, group } = bridge.current;
     const t = new THREE.Vector3(...target.current.target);
