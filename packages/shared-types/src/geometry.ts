@@ -30,6 +30,8 @@ export interface BuildResult {
   selects: Record<string, string>;
   defaults: Record<string, number>;
   cutList: CutPart[];
-  glass: GlassResult;
-  weights: WeightResult;
+  /** Only templates with glazing (e.g. box sash) return glass. */
+  glass?: GlassResult;
+  /** Only templates with weighted sashes return weights. */
+  weights?: WeightResult;
 }

@@ -52,6 +52,6 @@ export class Bookcase implements Template {
     if (facia === 'full') {
       parts.push(makePart('facia-shelf', 'Shelf Edging', 'sheet', shelfCount || 4, W - stileWidth * 2 - railWidth * 2 + 20, 25, faciaThickness, 'Rear edge banding'));
     }
-    return { templateId: this.id, inputs, selects, defaults: this.defaults, cutList: parts, glass: { height: 0, width: 0, thickness: 0 }, weights: { topSashWeight: 0, bottomSashWeight: 0, totalWeight: 0, counterweightPerSide: 0 } };
+    return { templateId: this.id, inputs, selects, defaults: this.defaults, cutList: parts };
   }
 }

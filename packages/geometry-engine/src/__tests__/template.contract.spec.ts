@@ -33,13 +33,13 @@ describe('Template contract', () => {
 
   it('build() returns glass with positive dimensions', () => {
     const result = template.build({ H: 1200 }, {});
-    expect(result.glass.height).toBeGreaterThan(0);
-    expect(result.glass.width).toBeGreaterThan(0);
+    expect(result.glass!.height).toBeGreaterThan(0);
+    expect(result.glass!.width).toBeGreaterThan(0);
   });
 
   it('build() returns weights with positive totalWeight', () => {
     const result = template.build({ H: 1200 }, {});
-    expect(result.weights.totalWeight).toBeGreaterThan(0);
+    expect(result.weights!.totalWeight).toBeGreaterThan(0);
   });
 
   it('build() throws on negative H input', () => {

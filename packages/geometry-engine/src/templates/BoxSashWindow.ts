@@ -1,5 +1,5 @@
 import { Template } from '../Template';
-import { BuildResult, CutPart, PartCategory } from '@carpenters-mate/shared-types';
+import { BuildResult, CutPart, PartCategory, woodSpeciesOptions } from '@carpenters-mate/shared-types';
 
 function makePart(
   id: string,
@@ -15,7 +15,13 @@ function makePart(
 }
 
 const GLASS_DENSITY = 2500;
-const PINE_DENSITY = 510;
+const DEFAULT_SPECIES = 'pine';
+
+/** Density (kg/m³) of the selected species; falls back to pine. */
+export function speciesDensity(species?: string): number {
+  const found = woodSpeciesOptions.find((s) => s.value === species);
+  return (found ?? woodSpeciesOptions.find((s) => s.value === DEFAULT_SPECIES)!).density;
+}
 
 export class BoxSashWindow implements Template {
   readonly id = 'box-sash';
@@ -26,6 +32,14 @@ export class BoxSashWindow implements Template {
     { key: 'W', label: 'Overall Width', unit: 'mm', default: 900 },
     { key: 'timberThickness', label: 'Timber Thickness', unit: 'mm', default: 44 },
     { key: 'boxLiningThickness', label: 'Box Lining Thickness', unit: 'mm', default: 18 },
+  ];
+  readonly selects = [
+    {
+      key: 'species',
+      label: 'Timber Species',
+      options: woodSpeciesOptions.map(({ value, label }) => ({ value, label })),
+      default: DEFAULT_SPECIES,
+    },
   ];
   readonly defaults = {
     stileWidth: 44,
@@ -226,9 +240,10 @@ export class BoxSashWindow implements Template {
     const calcWeight = (ps: CutPart[], density: number) =>
       ps.reduce((sum, p) => sum + (p.length * p.width * p.thickness * p.qty * density) / 1e9, 0);
 
+    const density = speciesDensity(selects?.species);
     const glassWeight = (glassHeight * glassWidth * 4 * GLASS_DENSITY) / 1e9;
-    const topSashWeight = calcWeight(topSashSolid, PINE_DENSITY) + glassWeight;
-    const bottomSashWeight = calcWeight(botSashSolid, PINE_DENSITY) + glassWeight;
+    const topSashWeight = calcWeight(topSashSolid, density) + glassWeight;
+    const bottomSashWeight = calcWeight(botSashSolid, density) + glassWeight;
     const totalWeight = topSashWeight + bottomSashWeight;
 
     return {

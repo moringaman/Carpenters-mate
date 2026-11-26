@@ -33,9 +33,9 @@ export class Cabinet implements Template {
     parts.push(makePart('cab-top', 'Top', 'sheet', 1, W - timberThickness * 2, D, topBottomThickness, 'Bears into sides'));
     parts.push(makePart('cab-bottom', 'Bottom', 'sheet', 1, W - timberThickness * 2, D, topBottomThickness, 'With kick recess'));
     parts.push(makePart('cab-back', 'Back Panel', 'sheet', 1, H - kickHeight - topBottomThickness, W - timberThickness * 2, backThickness, 'Nailed to back'));
-    parts.push(makePart('cab-stile-l', 'Face Frame Stiles', 'sheet', 2, H - kickHeight - railWidth, stileWidth, timberThickness, 'Vertical frame'));
-    parts.push(makePart('cab-rail-top', 'Top Rail', 'sheet', 1, W - stileWidth * 2, railWidth, timberThickness, 'Top of face frame'));
-    parts.push(makePart('cab-rail-bottom', 'Bottom Rail', 'sheet', 1, W - stileWidth * 2, railWidth + kickHeight, timberThickness, 'Combined with kick'));
+    parts.push(makePart('cab-stile-l', 'Face Frame Stiles', 'solid', 2, H - kickHeight - railWidth, stileWidth, timberThickness, 'Vertical frame'));
+    parts.push(makePart('cab-rail-top', 'Top Rail', 'solid', 1, W - stileWidth * 2, railWidth, timberThickness, 'Top of face frame'));
+    parts.push(makePart('cab-rail-bottom', 'Bottom Rail', 'solid', 1, W - stileWidth * 2, railWidth + kickHeight, timberThickness, 'Combined with kick'));
     for (let i = 0; i < (shelfCount || 2); i++) {
       parts.push(makePart(`cab-shelf-${i + 1}`, `Shelf ${i + 1}`, 'sheet', 1, W - timberThickness * 2 - stileWidth * 2, D - backThickness, shelfThickness, 'Adjustable'));
     }
@@ -45,6 +45,6 @@ export class Cabinet implements Template {
       parts.push(makePart('cab-door-l', 'Door (Left)', 'sheet', 1, H - kickHeight - railWidth * 2 - doorGap * 2, (W - doorGap * 3) / 2, timberThickness, 'Hinges pre-bored'));
       parts.push(makePart('cab-door-r', 'Door (Right)', 'sheet', 1, H - kickHeight - railWidth * 2 - doorGap * 2, (W - doorGap * 3) / 2, timberThickness, 'Hinges pre-bored'));
     }
-    return { templateId: this.id, inputs, selects, defaults: this.defaults, cutList: parts, glass: { height: 0, width: 0, thickness: 0 }, weights: { topSashWeight: 0, bottomSashWeight: 0, totalWeight: 0, counterweightPerSide: 0 } };
+    return { templateId: this.id, inputs, selects, defaults: this.defaults, cutList: parts };
   }
 }

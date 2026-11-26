@@ -45,6 +45,6 @@ export class PanelDoor implements Template {
       const panelH = H - railWidth * 2 - glueLap * 2;
       parts.push(makePart('door-panel-1', 'Panel', 'sheet', 1, panelH, panelW, panelDepth, 'Raised both sides'));
     }
-    return { templateId: this.id, inputs, selects, defaults: this.defaults, cutList: parts, glass: { height: 0, width: 0, thickness: 0 }, weights: { topSashWeight: 0, bottomSashWeight: 0, totalWeight: 0, counterweightPerSide: 0 } };
+    return { templateId: this.id, inputs, selects, defaults: this.defaults, cutList: parts };
   }
 }

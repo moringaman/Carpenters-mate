@@ -37,7 +37,7 @@ export default function ResultScreen({ navigation, route }: Props) {
   const { cutList, glass, weights, templateId } = route.params;
   const { colors, spacing, typography, radii, shadows } = useTheme();
 
-  const showGlass = glass.height > 0 && glass.width > 0;
+  const showGlass = !!glass && glass.height > 0 && glass.width > 0;
   const showWeights = (weights?.totalWeight ?? 0) > 0;
 
   const [activeTab, setActiveTab] = useState<Tab>("cut-list");
@@ -228,7 +228,7 @@ export default function ResultScreen({ navigation, route }: Props) {
             </>
           ))}
 
-        {activeTab === "glass" && showGlass && (
+        {activeTab === "glass" && showGlass && glass && (
           <>
             <Card variant="elevated" style={{ marginBottom: spacing.md }}>
               {[
