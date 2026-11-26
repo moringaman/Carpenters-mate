@@ -1,0 +1,120 @@
+import type { PartCategory } from "./materials";
+
+/**
+ * 3D assembly model.
+ *
+ * Coordinate system (all lengths in mm):
+ *  - origin at the bottom-left-front corner of the piece
+ *  - +x to the right, +y up, +z towards the back
+ *
+ * Each part is a rectangular board. In its local frame the board's
+ * length runs along local X, width along local Y and thickness along local Z,
+ * centred on the origin. `rotation` (Euler XYZ, degrees — the same order
+ * three.js uses) orients the board, and `position` is where its centre sits
+ * in world space.
+ */
+export type Vec3 = [number, number, number];
+
+export type FeatureType =
+  | "tenon"
+  | "mortise"
+  | "rebate"
+  | "groove"
+  | "housing"
+  | "horn"
+  | "bevel";
+
+/** Which face of the board a feature is cut into (in the part's local frame). */
+export type PartFace =
+  | "face" // +Z, the show face
+  | "back" // -Z
+  | "edge-top" // +Y
+  | "edge-bottom" // -Y
+  | "end-left" // -X
+  | "end-right"; // +X
+
+export interface Feature {
+  type: FeatureType;
+  face: PartFace;
+  /** Size of the cut: length along the face, width across it, depth into it (mm). */
+  dims: { length: number; width: number; depth: number };
+  /** Distance of the feature's start from the part's local -X end (mm). */
+  offset?: number;
+  /** For bevels: angle in degrees. */
+  angle?: number;
+  note?: string;
+}
+
+export interface PartInstance {
+  /** Unique per physical part, e.g. "cab-side-l". */
+  id: string;
+  /** Cut-list line this part belongs to; identical parts share a spec id. */
+  partSpecId: string;
+  /** Display name for this physical part, e.g. "Left side". */
+  name: string;
+  /** Cut-list line name; defaults to `name`. */
+  specName?: string;
+  category: PartCategory;
+  /** Material key used for colouring and pricing, e.g. "plywood", "pine", "mdf". */
+  material: string;
+  size: { length: number; width: number; thickness: number };
+  /** Centre of the part in world mm. */
+  position: Vec3;
+  /** Euler XYZ rotation in degrees. */
+  rotation: Vec3;
+  features: Feature[];
+  /** Assembly group, e.g. "carcass", "face-frame", "doors". */
+  group: string;
+  /** Offset (mm) applied at full explode (slider = 1). */
+  explode: Vec3;
+  notes?: string;
+}
+
+export type JointType =
+  | "housing"
+  | "dowel"
+  | "screw"
+  | "pocket-screw"
+  | "mortise-tenon"
+  | "glue-pin"
+  | "shelf-pin"
+  | "hinge"
+  | "rebate";
+
+export interface Joint {
+  id: string;
+  type: JointType;
+  parts: [string, string];
+  /** Joint-specific dimensions, e.g. { diameter: 8, length: 30, count: 3 }. */
+  dims: Record<string, number>;
+  note?: string;
+}
+
+export interface Dimension {
+  from: Vec3;
+  to: Vec3;
+  label: string;
+}
+
+export type CameraPreset = "front" | "back" | "top" | "iso" | "detail";
+
+export interface BuildStep {
+  n: number;
+  title: string;
+  /** Part instance ids that first appear in this step. */
+  adds: string[];
+  /** Joint ids made in this step. */
+  joints: string[];
+  dimensions: Dimension[];
+  tools: string[];
+  tip?: string;
+  camera: CameraPreset;
+}
+
+export interface AssemblyModel {
+  templateId: string;
+  overall: { width: number; height: number; depth: number };
+  parts: PartInstance[];
+  joints: Joint[];
+  steps: BuildStep[];
+}

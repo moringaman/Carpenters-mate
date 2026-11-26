@@ -19,7 +19,7 @@ describe('Cabinet', () => {
   });
   it('face-frame stiles and rails are solid timber', () => {
     const cut = t.build(inputs, {}).cutList;
-    for (const id of ['cab-stile-l', 'cab-rail-top', 'cab-rail-bottom']) {
+    for (const id of ['cab-stile', 'cab-rail-top', 'cab-rail-bottom']) {
       expect(cut.find((p) => p.id === id)!.category).toBe('solid');
     }
   });

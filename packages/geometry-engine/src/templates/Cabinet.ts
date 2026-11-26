@@ -1,10 +1,27 @@
 import { Template } from '../Template';
-import { BuildResult, CutPart, PartCategory } from '@carpenters-mate/shared-types';
+import { cutListFromModel, placePart, Orientation } from '../assembly';
+import {
+  AssemblyModel,
+  BuildResult,
+  BuildStep,
+  Joint,
+  PartCategory,
+  PartInstance,
+  Vec3,
+} from '@carpenters-mate/shared-types';
 
-function makePart(id: string, name: string, category: PartCategory, qty: number, length: number, width: number, thickness: number, notes?: string): CutPart {
-  return { id, name, category, qty, length, width, thickness, notes };
-}
-
+/**
+ * Face-frame base cabinet.
+ *
+ * Layout (x right, y up, z back; origin bottom-left-front):
+ *  - Face frame (stiles full height, rails between them) sits in front, z ∈ [0, t].
+ *  - Doors are inset in the face-frame opening, flush with the frame.
+ *  - Carcass sits behind the frame, z ∈ [t, t + D], raised on the kick height.
+ *    Top and bottom fit between the sides; the back fits between the sides
+ *    behind the top and bottom.
+ *
+ * The cut list is derived from the 3D model so the two can never disagree.
+ */
 export class Cabinet implements Template {
   readonly id = 'cabinet';
   readonly name = 'Face-Frame Cabinet';
@@ -16,35 +33,208 @@ export class Cabinet implements Template {
     { key: 'timberThickness', label: 'Side Thickness', unit: 'mm', default: 18 },
     { key: 'shelfCount', label: 'Shelves', unit: 'qty', default: 2 },
   ];
+  readonly selects = [
+    {
+      key: 'doors',
+      label: 'Doors',
+      options: [
+        { value: 'double', label: 'Double' },
+        { value: 'single', label: 'Single' },
+        { value: 'none', label: 'None (open)' },
+      ],
+      default: 'double',
+    },
+  ];
   readonly defaults = {
     topBottomThickness: 18, backThickness: 6, shelfThickness: 18,
     stileWidth: 50, railWidth: 50, doorGap: 2, kickHeight: 100,
+    /** Side-to-side play for adjustable shelves (total, mm). */
+    shelfClearance: 2,
   };
 
   build(inputs: Record<string, number>, selects: Record<string, string>): BuildResult {
-    const { H, W, D, timberThickness, shelfCount } = inputs;
+    const model = this.model(inputs, selects);
+    return { templateId: this.id, inputs, selects, defaults: this.defaults, cutList: cutListFromModel(model) };
+  }
+
+  model(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
+    const { H, W, D, timberThickness: t, shelfCount } = inputs;
     if (!H || H <= 0) throw new Error('H must be positive');
     if (!W || W <= 0) throw new Error('W must be positive');
-    const d = this.defaults;
-    const { topBottomThickness, backThickness, shelfThickness, stileWidth, railWidth, doorGap, kickHeight } = d;
+    if (!D || D <= 0) throw new Error('D must be positive');
+    if (!t || t <= 0) throw new Error('timberThickness must be positive');
+    const {
+      topBottomThickness: tb, backThickness: bk, shelfThickness: sh,
+      stileWidth: sw, railWidth: rw, doorGap: g, kickHeight: k, shelfClearance,
+    } = this.defaults;
     const doors = selects?.doors || 'double';
-    const parts: CutPart[] = [];
-    parts.push(makePart('cab-side', 'Side Panels', 'sheet', 2, H - kickHeight, D, timberThickness, 'Full height'));
-    parts.push(makePart('cab-top', 'Top', 'sheet', 1, W - timberThickness * 2, D, topBottomThickness, 'Bears into sides'));
-    parts.push(makePart('cab-bottom', 'Bottom', 'sheet', 1, W - timberThickness * 2, D, topBottomThickness, 'With kick recess'));
-    parts.push(makePart('cab-back', 'Back Panel', 'sheet', 1, H - kickHeight - topBottomThickness, W - timberThickness * 2, backThickness, 'Nailed to back'));
-    parts.push(makePart('cab-stile-l', 'Face Frame Stiles', 'solid', 2, H - kickHeight - railWidth, stileWidth, timberThickness, 'Vertical frame'));
-    parts.push(makePart('cab-rail-top', 'Top Rail', 'solid', 1, W - stileWidth * 2, railWidth, timberThickness, 'Top of face frame'));
-    parts.push(makePart('cab-rail-bottom', 'Bottom Rail', 'solid', 1, W - stileWidth * 2, railWidth + kickHeight, timberThickness, 'Combined with kick'));
-    for (let i = 0; i < (shelfCount || 2); i++) {
-      parts.push(makePart(`cab-shelf-${i + 1}`, `Shelf ${i + 1}`, 'sheet', 1, W - timberThickness * 2 - stileWidth * 2, D - backThickness, shelfThickness, 'Adjustable'));
+    const shelves = shelfCount || 2;
+
+    const z0 = t; // carcass front face (behind the face frame)
+    const carcassH = H - k;
+    const innerW = W - 2 * t;
+    const E = Math.max(W, H) * 0.45; // explode distance
+
+    const parts: PartInstance[] = [];
+    const add = (
+      p: {
+        id: string; partSpecId: string; name: string; specName?: string; category: PartCategory;
+        material: string; length: number; width: number; thickness: number;
+        group: string; explode: Vec3; notes?: string;
+      },
+      min: Vec3,
+      o: Orientation,
+    ) => {
+      const { length, width, thickness, ...rest } = p;
+      parts.push(placePart({ ...rest, size: { length, width, thickness }, features: [] }, min, o));
+    };
+
+    // ── Carcass ────────────────────────────────────────────────────────────
+    const side = { partSpecId: 'cab-side', specName: 'Side Panels', category: 'sheet' as const, material: 'plywood', length: carcassH, width: D, thickness: t, group: 'carcass', notes: 'Full height, drill shelf-pin holes' };
+    add({ ...side, id: 'cab-side-l', name: 'Left side', explode: [-E, 0, 0] }, [0, k, z0], 'YZX');
+    add({ ...side, id: 'cab-side-r', name: 'Right side', explode: [E, 0, 0] }, [W - t, k, z0], 'YZX');
+
+    const tbDepth = D - bk;
+    add({ id: 'cab-bottom', partSpecId: 'cab-bottom', name: 'Bottom', category: 'sheet', material: 'plywood', length: innerW, width: tbDepth, thickness: tb, group: 'carcass', explode: [0, -E * 0.5, 0], notes: 'Between sides, doweled' }, [t, k, z0], 'XZY');
+    add({ id: 'cab-top', partSpecId: 'cab-top', name: 'Top', category: 'sheet', material: 'plywood', length: innerW, width: tbDepth, thickness: tb, group: 'carcass', explode: [0, E, 0], notes: 'Between sides, doweled' }, [t, H - tb, z0], 'XZY');
+    add({ id: 'cab-back', partSpecId: 'cab-back', name: 'Back panel', category: 'sheet', material: 'mdf', length: carcassH, width: innerW, thickness: bk, group: 'back', explode: [0, 0, E], notes: 'Between sides, screwed to top and bottom' }, [t, k, z0 + tbDepth], 'YXZ');
+
+    // ── Shelves ────────────────────────────────────────────────────────────
+    const shelfLen = innerW - shelfClearance;
+    const innerBottom = k + tb;
+    const innerHeight = carcassH - 2 * tb;
+    const shelfIds: string[] = [];
+    for (let i = 0; i < shelves; i++) {
+      const id = `cab-shelf-${i + 1}`;
+      shelfIds.push(id);
+      const y = innerBottom + ((i + 1) * innerHeight) / (shelves + 1) - sh / 2;
+      add({ id, partSpecId: id, name: `Shelf ${i + 1}`, category: 'sheet', material: 'plywood', length: shelfLen, width: tbDepth, thickness: sh, group: 'shelves', explode: [0, 0, -E * 0.9], notes: 'Adjustable, on shelf pins' }, [t + shelfClearance / 2, y, z0], 'XZY');
     }
+
+    // ── Face frame ─────────────────────────────────────────────────────────
+    const stile = { partSpecId: 'cab-stile', specName: 'Face Frame Stiles', category: 'solid' as const, material: 'pine', length: H, width: sw, thickness: t, group: 'face-frame', notes: 'Full height' };
+    add({ ...stile, id: 'cab-stile-l', name: 'Left stile', explode: [0, 0, -E * 1.5] }, [0, 0, 0], 'YXZ');
+    add({ ...stile, id: 'cab-stile-r', name: 'Right stile', explode: [0, 0, -E * 1.5] }, [W - sw, 0, 0], 'YXZ');
+    const railLen = W - 2 * sw;
+    add({ id: 'cab-rail-top', partSpecId: 'cab-rail-top', name: 'Top rail', category: 'solid', material: 'pine', length: railLen, width: rw, thickness: t, group: 'face-frame', explode: [0, 0, -E * 1.5], notes: 'Pocket-screwed between stiles' }, [sw, H - rw, 0], 'XYZ');
+    add({ id: 'cab-rail-bottom', partSpecId: 'cab-rail-bottom', name: 'Bottom rail', category: 'solid', material: 'pine', length: railLen, width: rw + k, thickness: t, group: 'face-frame', explode: [0, 0, -E * 1.5], notes: 'Combined with kick' }, [sw, 0, 0], 'XYZ');
+
+    // ── Doors (inset in the face-frame opening) ────────────────────────────
+    const openingBottom = k + rw;
+    const doorH = H - rw - openingBottom - 2 * g;
+    const doorIds: string[] = [];
     if (doors === 'single') {
-      parts.push(makePart('cab-door', 'Door', 'sheet', 1, H - kickHeight - railWidth * 2 - doorGap * 2, W - doorGap * 2, timberThickness, 'Hinges pre-bored'));
+      doorIds.push('cab-door');
+      add({ id: 'cab-door', partSpecId: 'cab-door', name: 'Door', category: 'sheet', material: 'mdf', length: doorH, width: railLen - 2 * g, thickness: t, group: 'doors', explode: [0, 0, -E * 2.3], notes: 'Inset, hinges pre-bored' }, [sw + g, openingBottom + g, 0], 'YXZ');
     } else if (doors === 'double') {
-      parts.push(makePart('cab-door-l', 'Door (Left)', 'sheet', 1, H - kickHeight - railWidth * 2 - doorGap * 2, (W - doorGap * 3) / 2, timberThickness, 'Hinges pre-bored'));
-      parts.push(makePart('cab-door-r', 'Door (Right)', 'sheet', 1, H - kickHeight - railWidth * 2 - doorGap * 2, (W - doorGap * 3) / 2, timberThickness, 'Hinges pre-bored'));
+      const doorW = (railLen - 3 * g) / 2;
+      doorIds.push('cab-door-l', 'cab-door-r');
+      add({ id: 'cab-door-l', partSpecId: 'cab-door-l', name: 'Door (Left)', category: 'sheet', material: 'mdf', length: doorH, width: doorW, thickness: t, group: 'doors', explode: [-E * 0.25, 0, -E * 2.3], notes: 'Inset, hinges pre-bored' }, [sw + g, openingBottom + g, 0], 'YXZ');
+      add({ id: 'cab-door-r', partSpecId: 'cab-door-r', name: 'Door (Right)', category: 'sheet', material: 'mdf', length: doorH, width: doorW, thickness: t, group: 'doors', explode: [E * 0.25, 0, -E * 2.3], notes: 'Inset, hinges pre-bored' }, [sw + 2 * g + doorW, openingBottom + g, 0], 'YXZ');
     }
-    return { templateId: this.id, inputs, selects, defaults: this.defaults, cutList: parts };
+
+    // ── Joints ─────────────────────────────────────────────────────────────
+    const dowel = { diameter: 8, length: 30, count: 3 };
+    const joints: Joint[] = [
+      { id: 'j-bottom-l', type: 'dowel', parts: ['cab-bottom', 'cab-side-l'], dims: dowel },
+      { id: 'j-bottom-r', type: 'dowel', parts: ['cab-bottom', 'cab-side-r'], dims: dowel },
+      { id: 'j-top-l', type: 'dowel', parts: ['cab-top', 'cab-side-l'], dims: dowel },
+      { id: 'j-top-r', type: 'dowel', parts: ['cab-top', 'cab-side-r'], dims: dowel },
+      { id: 'j-back-top', type: 'screw', parts: ['cab-back', 'cab-top'], dims: { gauge: 4, length: 16, spacing: 150 } },
+      { id: 'j-back-bottom', type: 'screw', parts: ['cab-back', 'cab-bottom'], dims: { gauge: 4, length: 16, spacing: 150 } },
+      { id: 'j-ff-top-l', type: 'pocket-screw', parts: ['cab-rail-top', 'cab-stile-l'], dims: { count: 2, length: 32 } },
+      { id: 'j-ff-top-r', type: 'pocket-screw', parts: ['cab-rail-top', 'cab-stile-r'], dims: { count: 2, length: 32 } },
+      { id: 'j-ff-bot-l', type: 'pocket-screw', parts: ['cab-rail-bottom', 'cab-stile-l'], dims: { count: 3, length: 32 } },
+      { id: 'j-ff-bot-r', type: 'pocket-screw', parts: ['cab-rail-bottom', 'cab-stile-r'], dims: { count: 3, length: 32 } },
+      { id: 'j-ff-side-l', type: 'glue-pin', parts: ['cab-stile-l', 'cab-side-l'], dims: { pinLength: 30, spacing: 200 } },
+      { id: 'j-ff-side-r', type: 'glue-pin', parts: ['cab-stile-r', 'cab-side-r'], dims: { pinLength: 30, spacing: 200 } },
+      ...shelfIds.map((id): Joint => ({ id: `j-${id}`, type: 'shelf-pin', parts: [id, 'cab-side-l'], dims: { diameter: 5, count: 4 } })),
+      ...doorIds.map((id): Joint => ({
+        id: `j-${id}`, type: 'hinge',
+        parts: [id, id === 'cab-door-r' ? 'cab-stile-r' : 'cab-stile-l'],
+        dims: { count: doorH > 900 ? 3 : 2, cupDiameter: 35, cupDepth: 13 },
+      })),
+    ];
+
+    // ── Build steps ────────────────────────────────────────────────────────
+    const back = z0 + D;
+    const steps: BuildStep[] = [
+      {
+        n: 1, title: 'Prepare the sides', adds: ['cab-side-l', 'cab-side-r'], joints: [],
+        dimensions: [
+          { from: [0, k, z0], to: [0, H, z0], label: `${carcassH} side height` },
+          { from: [0, k, z0], to: [0, k, back], label: `${D} side depth` },
+        ],
+        tools: ['Tape measure', 'Square', 'Shelf-pin jig', '5mm drill bit'],
+        tip: 'Drill the shelf-pin holes now while the sides are flat on the bench. Mark them as a mirrored pair.',
+        camera: 'iso',
+      },
+      {
+        n: 2, title: 'Fix the bottom', adds: ['cab-bottom'], joints: ['j-bottom-l', 'j-bottom-r'],
+        dimensions: [{ from: [t, k, z0], to: [W - t, k, z0], label: `${innerW} inside width` }],
+        tools: ['Dowel jig', '8mm drill bit', 'Wood glue', 'Sash clamps'],
+        tip: 'Keep the bottom flush with the front edges of the sides; it stops 6mm short at the back for the back panel.',
+        camera: 'iso',
+      },
+      {
+        n: 3, title: 'Fix the top', adds: ['cab-top'], joints: ['j-top-l', 'j-top-r'],
+        dimensions: [{ from: [0, H, z0], to: [W, H, z0], label: `${W} overall width` }],
+        tools: ['Dowel jig', '8mm drill bit', 'Wood glue', 'Sash clamps'],
+        tip: 'Measure both diagonals before the glue grabs; they should match to within 1mm.',
+        camera: 'iso',
+      },
+      {
+        n: 4, title: 'Fit the back panel', adds: ['cab-back'], joints: ['j-back-top', 'j-back-bottom'],
+        dimensions: [{ from: [t, k, back], to: [t, H, back], label: `${carcassH} back height` }],
+        tools: ['Drill/driver', '4×16mm screws'],
+        tip: 'The back squares the carcass. Fix one corner, check the diagonals, then screw the rest.',
+        camera: 'back',
+      },
+      {
+        n: 5, title: 'Build the face frame', adds: ['cab-stile-l', 'cab-stile-r', 'cab-rail-top', 'cab-rail-bottom'],
+        joints: ['j-ff-top-l', 'j-ff-top-r', 'j-ff-bot-l', 'j-ff-bot-r'],
+        dimensions: [
+          { from: [sw, openingBottom, 0], to: [W - sw, openingBottom, 0], label: `${railLen} opening width` },
+          { from: [sw, openingBottom, 0], to: [sw, H - rw, 0], label: `${H - rw - openingBottom} opening height` },
+        ],
+        tools: ['Pocket-hole jig', '32mm pocket screws', 'Face clamp'],
+        tip: 'Drill the pocket holes on the back face of the rails so they are hidden.',
+        camera: 'front',
+      },
+      {
+        n: 6, title: 'Attach the face frame', adds: [], joints: ['j-ff-side-l', 'j-ff-side-r'],
+        dimensions: [{ from: [0, 0, 0], to: [0, 0, back], label: `${D + t} overall depth` }],
+        tools: ['Wood glue', 'Pin nailer', 'Clamps'],
+        tip: 'Line the stiles up flush with the outside faces of the sides.',
+        camera: 'iso',
+      },
+    ];
+    let n = 7;
+    if (shelfIds.length) {
+      steps.push({
+        n: n++, title: 'Fit the shelves', adds: shelfIds, joints: shelfIds.map((id) => `j-${id}`),
+        dimensions: [{ from: [t, innerBottom, z0], to: [W - t, innerBottom, z0], label: `${shelfLen} shelf length` }],
+        tools: ['Shelf pins'],
+        tip: `Shelves are ${shelfClearance}mm shorter than the inside width so they drop in easily.`,
+        camera: 'front',
+      });
+    }
+    if (doorIds.length) {
+      steps.push({
+        n: n++, title: 'Hang the doors', adds: doorIds, joints: doorIds.map((id) => `j-${id}`),
+        dimensions: [{ from: [sw + g, openingBottom + g, 0], to: [sw + g, openingBottom + g + doorH, 0], label: `${doorH} door height` }],
+        tools: ['35mm Forstner bit', 'Hinge jig', 'Screwdriver'],
+        tip: `Shim with ${g}mm spacers all round, then adjust the hinges for an even gap.`,
+        camera: 'front',
+      });
+    }
+
+    return {
+      templateId: this.id,
+      overall: { width: W, height: H, depth: D + t },
+      parts,
+      joints,
+      steps,
+    };
   }
 }
