@@ -80,7 +80,7 @@ export function cutLength(p: PartInstance): number {
 }
 
 /** Recessed features (cut into a board) that another part may legitimately occupy. */
-export const RECESS_FEATURES = new Set(['mortise', 'rebate', 'groove', 'housing', 'pocket']);
+export const RECESS_FEATURES = new Set(['mortise', 'rebate', 'groove', 'housing', 'pocket', 'hole']);
 
 /**
  * Derive a cut list from an assembly model: one line per partSpecId (in first

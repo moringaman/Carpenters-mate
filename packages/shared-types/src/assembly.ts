@@ -24,7 +24,8 @@ export type FeatureType =
   | "housing"
   | "horn"
   | "bevel"
-  | "pocket";
+  | "pocket"
+  | "hole";
 
 /** Which face of the board a feature is cut into (in the part's local frame). */
 export type PartFace =
@@ -77,6 +78,11 @@ export interface PartInstance {
    * adds `explode2` (sub-assemblies come apart into their parts).
    */
   explode2?: Vec3;
+  /**
+   * Pivots about its own length axis by the viewer's tilt control (e.g. shutter
+   * louvres). The model's rotation is the fully open position.
+   */
+  tilt?: boolean;
   notes?: string;
 }
 
@@ -91,7 +97,9 @@ export type JointType =
   | "hinge"
   | "rebate"
   | "glazing"
-  | "sash-cord";
+  | "sash-cord"
+  | "louvre-pin"
+  | "staple";
 
 export interface Joint {
   id: string;
