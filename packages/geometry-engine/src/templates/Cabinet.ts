@@ -7,8 +7,10 @@ import {
   Joint,
   PartCategory,
   PartInstance,
+  TemplateInput,
   Vec3,
 } from '@carpenters-mate/shared-types';
+import { InputError, pickAdvanced, resolveInputs } from '../inputs';
 
 /**
  * Face-frame base cabinet.
@@ -26,12 +28,21 @@ export class Cabinet implements Template {
   readonly id = 'cabinet';
   readonly name = 'Face-Frame Cabinet';
   readonly description = 'Kitchen cabinet with doors and adjustable shelves';
-  readonly inputs = [
-    { key: 'H', label: 'Height', unit: 'mm', default: 720 },
-    { key: 'W', label: 'Width', unit: 'mm', default: 600 },
-    { key: 'D', label: 'Depth', unit: 'mm', default: 580 },
-    { key: 'timberThickness', label: 'Side Thickness', unit: 'mm', default: 18 },
-    { key: 'shelfCount', label: 'Shelves', unit: 'qty', default: 2 },
+  readonly inputs: TemplateInput[] = [
+    { key: 'H', label: 'Height', unit: 'mm', default: 720, min: 300, max: 2400 },
+    { key: 'W', label: 'Width', unit: 'mm', default: 600, min: 250, max: 1500 },
+    { key: 'D', label: 'Depth', unit: 'mm', default: 580, min: 150, max: 900 },
+    { key: 'timberThickness', label: 'Side Thickness', unit: 'mm', default: 18, min: 12, max: 30 },
+    { key: 'shelfCount', label: 'Shelves', unit: 'qty', default: 2, min: 0, max: 10 },
+    // ── Advanced ──
+    { key: 'stileWidth', label: 'Face Frame Stile Width', unit: 'mm', default: 50, min: 25, max: 120, advanced: true },
+    { key: 'railWidth', label: 'Face Frame Rail Width', unit: 'mm', default: 50, min: 25, max: 150, advanced: true },
+    { key: 'kickHeight', label: 'Kick Height', unit: 'mm', default: 100, min: 0, max: 200, advanced: true, hint: 'Plinth recess under the carcass; 0 = none' },
+    { key: 'backThickness', label: 'Back Thickness', unit: 'mm', default: 6, min: 3, max: 18, advanced: true },
+    { key: 'shelfThickness', label: 'Shelf Thickness', unit: 'mm', default: 18, min: 12, max: 40, advanced: true },
+    { key: 'topBottomThickness', label: 'Top / Bottom Thickness', unit: 'mm', default: 18, min: 12, max: 40, advanced: true },
+    { key: 'doorGap', label: 'Door Gap', unit: 'mm', default: 2, min: 1, max: 6, advanced: true, hint: 'All round each door and between a pair' },
+    { key: 'shelfClearance', label: 'Shelf Clearance', unit: 'mm', default: 2, min: 0, max: 6, advanced: true, hint: 'Total side-to-side play' },
   ];
   readonly selects = [
     {
@@ -54,21 +65,24 @@ export class Cabinet implements Template {
 
   build(inputs: Record<string, number>, selects: Record<string, string>): BuildResult {
     const model = this.model(inputs, selects);
-    return { templateId: this.id, inputs, selects, defaults: this.defaults, cutList: cutListFromModel(model) };
+    return { templateId: this.id, inputs, selects, defaults: { ...this.defaults, ...pickAdvanced(this.inputs, inputs) }, cutList: cutListFromModel(model) };
   }
 
   model(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
-    const { H, W, D, timberThickness: t, shelfCount } = inputs;
-    if (!H || H <= 0) throw new Error('H must be positive');
-    if (!W || W <= 0) throw new Error('W must be positive');
-    if (!D || D <= 0) throw new Error('D must be positive');
-    if (!t || t <= 0) throw new Error('timberThickness must be positive');
+    const v = resolveInputs(this.inputs, inputs);
+    const { H, W, D, timberThickness: t } = v;
     const {
       topBottomThickness: tb, backThickness: bk, shelfThickness: sh,
       stileWidth: sw, railWidth: rw, doorGap: g, kickHeight: k, shelfClearance,
-    } = this.defaults;
+    } = { ...this.defaults, ...v };
     const doors = selects?.doors || 'double';
-    const shelves = shelfCount || 2;
+    const shelves = Math.round(v.shelfCount);
+    if (W - 2 * sw < 100) throw new InputError('stileWidth', `Face frame stiles (2 × ${sw} mm) leave less than 100 mm of opening in a ${W} mm cabinet`);
+    if (H - k - rw - rw < 150) throw new InputError('kickHeight', `Kick (${k} mm) and rails (2 × ${rw} mm) leave less than 150 mm of opening in a ${H} mm cabinet`);
+    if (sw < t) throw new InputError('stileWidth', `Face frame stiles (${sw} mm) must be at least as wide as the sides are thick (${t} mm)`);
+    if (bk >= D / 2) throw new InputError('backThickness', `Back (${bk} mm) is too thick for a ${D} mm deep cabinet`);
+    const shelfSpace = H - k - 2 * tb;
+    if (shelves * (sh + 40) > shelfSpace) throw new InputError('shelfCount', `${shelves} shelves of ${sh} mm don't fit in ${Math.round(shelfSpace)} mm of inside height`);
 
     const z0 = t; // carcass front face (behind the face frame)
     const carcassH = H - k;
@@ -173,7 +187,7 @@ export class Cabinet implements Template {
         n: 2, title: 'Fix the bottom', adds: ['cab-bottom'], joints: ['j-bottom-l', 'j-bottom-r'],
         dimensions: [{ from: [t, k, z0], to: [W - t, k, z0], label: `${innerW} inside width` }],
         tools: ['Dowel jig', '8mm drill bit', 'Wood glue', 'Sash clamps'],
-        tip: 'Keep the bottom flush with the front edges of the sides; it stops 6mm short at the back for the back panel.',
+        tip: `Keep the bottom flush with the front edges of the sides; it stops ${bk}mm short at the back for the back panel.`,
         camera: 'iso',
       },
       {

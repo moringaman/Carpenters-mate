@@ -8,9 +8,11 @@ import {
   Joint,
   PartCategory,
   PartInstance,
+  TemplateInput,
   Vec3,
   woodSpeciesOptions,
 } from '@carpenters-mate/shared-types';
+import { InputError, pickAdvanced, resolveInputs } from '../inputs';
 
 const GLASS_DENSITY = 2500;
 const IRON_DENSITY = 7200;
@@ -42,11 +44,27 @@ export class BoxSashWindow implements Template {
   readonly id = 'box-sash';
   readonly name = 'Box Sash Window';
   readonly description = 'Traditional box sash window with weighted sashes';
-  readonly inputs = [
-    { key: 'H', label: 'Overall Height', unit: 'mm', default: 1200 },
-    { key: 'W', label: 'Overall Width', unit: 'mm', default: 900 },
-    { key: 'timberThickness', label: 'Sash Thickness', unit: 'mm', default: 44 },
-    { key: 'boxLiningThickness', label: 'Box Lining Thickness', unit: 'mm', default: 18 },
+  readonly inputs: TemplateInput[] = [
+    { key: 'H', label: 'Overall Height', unit: 'mm', default: 1200, min: 600, max: 3600 },
+    { key: 'W', label: 'Overall Width', unit: 'mm', default: 900, min: 450, max: 3000 },
+    { key: 'timberThickness', label: 'Sash Thickness', unit: 'mm', default: 44, min: 30, max: 80 },
+    { key: 'boxLiningThickness', label: 'Box Lining Thickness', unit: 'mm', default: 18, min: 9, max: 32 },
+    // ── Advanced: shop sizes a joiner may change ──
+    { key: 'stileWidth', label: 'Sash Stile Width', unit: 'mm', default: 44, min: 30, max: 100, advanced: true },
+    { key: 'railWidth', label: 'Sash Rail Width', unit: 'mm', default: 44, min: 30, max: 150, advanced: true, hint: 'Top rail of the top sash, bottom rail of the bottom sash' },
+    { key: 'meetingRailWidth', label: 'Meeting Rail Width', unit: 'mm', default: 56, min: 35, max: 120, advanced: true },
+    { key: 'hornLength', label: 'Horn Length', unit: 'mm', default: 75, min: 0, max: 150, advanced: true, hint: '0 = no horns' },
+    { key: 'tenonLength', label: 'Tenon Length', unit: 'mm', default: 38, min: 15, max: 100, advanced: true, hint: 'No longer than the stile width' },
+    { key: 'rebateDepth', label: 'Glazing Rebate Depth', unit: 'mm', default: 12, min: 6, max: 25, advanced: true },
+    { key: 'cillThickness', label: 'Cill Thickness', unit: 'mm', default: 70, min: 40, max: 120, advanced: true },
+    { key: 'cillSlope', label: 'Cill Slope', unit: '°', default: 10, min: 0, max: 20, advanced: true },
+    { key: 'pulleyStileThickness', label: 'Pulley Stile Thickness', unit: 'mm', default: 25, min: 18, max: 40, advanced: true },
+    { key: 'partingBeadThickness', label: 'Parting Bead Thickness', unit: 'mm', default: 10, min: 6, max: 16, advanced: true },
+    { key: 'partingBeadWidth', label: 'Parting Bead Width', unit: 'mm', default: 22, min: 15, max: 35, advanced: true, hint: '8 mm of it sits in the groove' },
+    { key: 'staffBeadThickness', label: 'Staff Bead Thickness', unit: 'mm', default: 16, min: 10, max: 25, advanced: true },
+    { key: 'staffBeadWidth', label: 'Staff Bead Width', unit: 'mm', default: 25, min: 15, max: 45, advanced: true },
+    { key: 'clearance', label: 'Glass Clearance', unit: 'mm', default: 3, min: 1, max: 6, advanced: true, hint: 'Glass cut this much under the rebate size' },
+    { key: 'sashClearance', label: 'Sash Running Clearance', unit: 'mm', default: 2, min: 0.5, max: 5, advanced: true },
   ];
   readonly selects = [
     {
@@ -59,8 +77,8 @@ export class BoxSashWindow implements Template {
   readonly defaults = {
     stileWidth: 44,
     railWidth: 44,
-    /** Extra width on the meeting rails so they seal against each other. */
-    meetingRailOverlap: 12,
+    /** Meeting rails are wider than the other rails so they seal against each other. */
+    meetingRailWidth: 56,
     tenonLength: 38,
     rebateDepth: 12,
     /** Glass is cut this much smaller than the rebate-to-rebate size. */
@@ -101,7 +119,7 @@ export class BoxSashWindow implements Template {
       templateId: this.id,
       inputs,
       selects,
-      defaults: this.defaults,
+      defaults: { ...this.defaults, ...pickAdvanced(this.inputs, inputs) },
       cutList: cutListFromModel(model),
       glass: { height: glass.size.length, width: glass.size.width, thickness: glass.size.thickness },
       weights: { topSashWeight, bottomSashWeight, totalWeight, counterweightPerSide: totalWeight / 2 },
@@ -109,14 +127,14 @@ export class BoxSashWindow implements Template {
   }
 
   model(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
-    const { H, W, timberThickness: T, boxLiningThickness: b } = inputs;
-    if (!H || H <= 0) throw new Error('H must be positive');
-    if (!W || W <= 0) throw new Error('W must be positive');
-    if (!T || T <= 0) throw new Error('timberThickness must be positive');
-    if (!b || b <= 0) throw new Error('boxLiningThickness must be positive');
-    const d = this.defaults;
+    const v = resolveInputs(this.inputs, inputs);
+    const { H, W, timberThickness: T, boxLiningThickness: b } = v;
+    const d = { ...this.defaults, ...v };
     const sw = d.stileWidth, rw = d.railWidth, tl = d.tenonLength, rd = d.rebateDepth;
-    const mrW = rw + d.meetingRailOverlap;
+    const mrW = d.meetingRailWidth;
+    if (tl > sw) throw new InputError('tenonLength', `Tenon length (${tl} mm) can't be longer than the stile width (${sw} mm)`);
+    if (rd >= Math.min(sw, rw, mrW) / 2) throw new InputError('rebateDepth', `Rebate depth (${rd} mm) must be less than half the narrowest sash member (${Math.min(sw, rw, mrW)} mm)`);
+    if (d.partingBeadWidth <= 8) throw new InputError('partingBeadWidth', 'Parting bead must be wider than its 8 mm groove');
     const cT = d.cillThickness, zf = d.cillProjection;
     const wp = d.weightPocketWidth, ps = d.pulleyStileThickness, bl = d.backLiningThickness;
     const pbT = d.partingBeadThickness, pbW = d.partingBeadWidth, pbGroove = 8, pbProj = pbW - pbGroove;
@@ -126,14 +144,14 @@ export class BoxSashWindow implements Template {
     // ── Key positions ──────────────────────────────────────────────────────
     const x0 = bl + wp + ps; // face of the left pulley stile
     const x1 = W - x0; // face of the right pulley stile
-    if (x1 - x0 < 2 * sw + 100) throw new Error('W is too small for the box frame and sashes');
+    if (x1 - x0 < 2 * sw + 100) throw new InputError('W', `Overall width ${W} mm is too narrow for the box frame and sashes (needs at least ${Math.ceil(2 * x0 + 2 * sw + 100)} mm)`);
     const zb = zf + b; // back of the outer lining = front of the box
     const D = 4 * cz + 2 * T + pbT + sbT; // depth of the box (pulley stile width)
     const depth = zb + D + b;
     const Ht = H - ps; // underside of the head
     const openH = Ht - cT;
     const hs = (openH + mrW) / 2; // sash height: meeting rails share one band
-    if (hs < rw + mrW + 100) throw new Error('H is too small for the sashes');
+    if (hs < rw + mrW + 100) throw new InputError('H', `Overall height ${H} mm is too low for the sashes (needs at least ${Math.ceil(H + 2 * (rw + mrW + 100 - hs))} mm)`);
     const sx0 = x0 + cz, sx1 = x1 - cz; // sash left/right edges
     const sashW = sx1 - sx0;
     const zTop = zb + cz; // top (outer) sash front face
@@ -180,7 +198,7 @@ export class BoxSashWindow implements Template {
         mortise(inner, lowerRailW, lowerOff),
         mortise(inner, upperRailW, upperOff),
         rebate(inner, hs),
-        ...(isTop ? [{ type: 'horn', face: 'end-left', dims: { length: d.hornLength, width: sw, depth: T }, note: 'Horn below the meeting rail' } as Feature] : []),
+        ...(isTop && d.hornLength > 0 ? [{ type: 'horn', face: 'end-left', dims: { length: d.hornLength, width: sw, depth: T }, note: 'Horn below the meeting rail' } as Feature] : []),
       ];
       const stile = { ...timber, partSpecId: `${spec}-stile`, specName: `${label} stiles`, length: hs, width: sw, thickness: T, group: isTop ? "top-sash" : "bottom-sash" };
       add({ ...stile, id: `${pre}-stile-l`, name: `${label} left stile`, explode: s1, explode2: [-E * 0.5, 0, 0], features: stileFeatures('edge-bottom') }, [sx0, yb, z], 'YXZ');

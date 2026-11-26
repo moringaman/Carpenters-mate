@@ -8,9 +8,11 @@ import {
   Joint,
   PartCategory,
   PartInstance,
+  TemplateInput,
   Vec3,
   woodSpeciesOptions,
 } from '@carpenters-mate/shared-types';
+import { InputError, pickAdvanced, resolveInputs } from '../inputs';
 
 export type ShutterLayout = 'single' | 'double' | 'bi-fold';
 export type ShutterFrame = 'L-frame' | 'Z-frame' | 'none';
@@ -42,14 +44,21 @@ export class PlantationShutter implements Template {
   readonly id = 'plantation-shutter';
   readonly name = 'Plantation Shutters';
   readonly description = 'Louvred shutters for a window recess: single, double or bi-fold';
-  readonly inputs = [
-    { key: 'W', label: 'Recess Width', unit: 'mm', default: 1200 },
-    { key: 'H', label: 'Recess Height', unit: 'mm', default: 1500 },
-    { key: 'frameDepth', label: 'Frame Depth', unit: 'mm', default: 60 },
-    { key: 'stileWidth', label: 'Stile Width', unit: 'mm', default: 50 },
-    { key: 'railWidth', label: 'Rail Width', unit: 'mm', default: 75 },
-    { key: 'panelThickness', label: 'Panel Thickness', unit: 'mm', default: 27 },
-    { key: 'midRailHeight', label: 'Mid Rail Height (0 = none)', unit: 'mm', default: 0 },
+  readonly inputs: TemplateInput[] = [
+    { key: 'W', label: 'Recess Width', unit: 'mm', default: 1200, min: 300, max: 4000 },
+    { key: 'H', label: 'Recess Height', unit: 'mm', default: 1500, min: 400, max: 3000 },
+    { key: 'frameDepth', label: 'Frame Depth', unit: 'mm', default: 60, min: 20, max: 150 },
+    { key: 'stileWidth', label: 'Stile Width', unit: 'mm', default: 50, min: 30, max: 100 },
+    { key: 'railWidth', label: 'Rail Width', unit: 'mm', default: 75, min: 40, max: 200 },
+    { key: 'panelThickness', label: 'Panel Thickness', unit: 'mm', default: 27, min: 18, max: 45 },
+    { key: 'midRailHeight', label: 'Mid Rail Height (0 = none)', unit: 'mm', default: 0, min: 0, max: 3000 },
+    // ── Advanced ──
+    { key: 'louvreOverlap', label: 'Louvre Overlap', unit: 'mm', default: 11, min: 5, max: 25, advanced: true, hint: 'How much each closed louvre covers the next' },
+    { key: 'louvreThickness', label: 'Louvre Thickness', unit: 'mm', default: 0, min: 0, max: 20, advanced: true, hint: '0 = standard for the louvre width' },
+    { key: 'hingeGap', label: 'Hinge Gap', unit: 'mm', default: 3, min: 1, max: 8, advanced: true, hint: 'Hinge sides and bi-fold folds' },
+    { key: 'meetingGap', label: 'Meeting Gap', unit: 'mm', default: 3, min: 1, max: 8, advanced: true, hint: 'Where two panels meet' },
+    { key: 'topBottomGap', label: 'Top / Bottom Gap', unit: 'mm', default: 3, min: 1, max: 10, advanced: true },
+    { key: 'tenonLength', label: 'Tenon Length', unit: 'mm', default: 35, min: 15, max: 80, advanced: true, hint: 'No longer than the stile width' },
   ];
   readonly selects = [
     { key: 'layout', label: 'Layout', options: [
@@ -80,6 +89,8 @@ export class PlantationShutter implements Template {
     /** How far each pin is pushed into the stile. */
     pinIntoStile: 10,
     tenonLength: 35,
+    /** 0 = the standard thickness for the louvre width (LOUVRE_SIZES). */
+    louvreThickness: 0,
     lFrameThickness: 20,
     zFrameThickness: 25,
     /** Longest louvre that will not sag. */
@@ -88,27 +99,24 @@ export class PlantationShutter implements Template {
 
   build(inputs: Record<string, number>, selects: Record<string, string>): BuildResult {
     const model = this.model(inputs, selects);
-    return { templateId: this.id, inputs, selects, defaults: this.defaults, cutList: cutListFromModel(model) };
+    return { templateId: this.id, inputs, selects, defaults: { ...this.defaults, ...pickAdvanced(this.inputs, inputs) }, cutList: cutListFromModel(model) };
   }
 
   model(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
-    const { W, H } = inputs;
-    const fd = inputs.frameDepth ?? 60;
-    const sw = inputs.stileWidth ?? 50;
-    const rw = inputs.railWidth ?? 75;
-    const pt = inputs.panelThickness ?? 27;
-    const mid = inputs.midRailHeight ?? 0;
-    if (!W || W <= 0) throw new Error('W must be positive');
-    if (!H || H <= 0) throw new Error('H must be positive');
-    if (sw <= 0 || rw <= 0 || pt <= 0 || fd <= 0) throw new Error('Sizes must be positive');
+    const v = resolveInputs(this.inputs, inputs);
+    const { W, H, frameDepth: fd, stileWidth: sw, railWidth: rw, panelThickness: pt, midRailHeight: mid } = v;
     const layout = (selects?.layout as ShutterLayout) in PANELS ? (selects.layout as ShutterLayout) : 'double';
     const frame: ShutterFrame = ['L-frame', 'Z-frame', 'none'].includes(selects?.frame) ? (selects.frame as ShutterFrame) : 'L-frame';
     const tilt: ShutterTilt = selects?.tilt === 'hidden' ? 'hidden' : 'front';
     const lwKey = selects?.louvre && LOUVRE_SIZES[selects.louvre] ? selects.louvre : '89';
     const lw = Number(lwKey);
-    const bt = LOUVRE_SIZES[lwKey];
+    const d = { ...this.defaults, ...v };
+    const bt = d.louvreThickness > 0 ? d.louvreThickness : LOUVRE_SIZES[lwKey];
     const species = woodSpeciesOptions.some((s) => s.value === selects?.species) ? selects.species : 'pine';
-    const d = this.defaults;
+    if (d.louvreThickness > 0 && d.louvreThickness < 6) throw new InputError('louvreThickness', `Louvre thickness must be 0 (standard) or at least 6 mm (got ${d.louvreThickness})`);
+    if (bt >= pt) throw new InputError('louvreThickness', `Louvres (${bt} mm) must be thinner than the panel (${pt} mm)`);
+    if (d.louvreOverlap >= lw / 2) throw new InputError('louvreOverlap', `Louvre overlap (${d.louvreOverlap} mm) must be less than half the ${lw} mm louvre width`);
+    if (d.tenonLength > sw) throw new InputError('tenonLength', `Tenon length (${d.tenonLength} mm) can't be longer than the stile width (${sw} mm)`);
     const g = d.hingeGap, mg = d.meetingGap, tg = d.topBottomGap, pc = d.pinClearance;
     const np = PANELS[layout];
     const pitch = lw - d.louvreOverlap;
@@ -124,8 +132,8 @@ export class PlantationShutter implements Template {
     const pw = (ow - gaps) / np;
     const ph = oh - 2 * tg;
     const py = oy0 + tg;
-    if (pw < 2 * sw + 60) throw new Error('Recess too narrow for this layout');
-    if (ph < 2 * rw + 2 * lw) throw new Error('Recess too low for the rails and louvres');
+    if (pw < 2 * sw + 60) throw new InputError('W', `Recess width ${W} mm is too narrow for a ${layout} layout with ${sw} mm stiles (needs at least ${Math.ceil(W + np * (2 * sw + 60 - pw))} mm)`);
+    if (ph < 2 * rw + 2 * lw) throw new InputError('H', `Recess height ${H} mm is too low for ${rw} mm rails and ${lw} mm louvres (needs at least ${Math.ceil(H + 2 * rw + 2 * lw - ph)} mm)`);
     const gapAfter = (i: number) => (layout === 'double' && i === 0) || (layout === 'bi-fold' && i === 1) ? mg : g;
     const panelX: number[] = [];
     for (let i = 0, x = ox0 + g; i < np; i++) { panelX.push(x); x += pw + gapAfter(i); }
@@ -134,7 +142,7 @@ export class PlantationShutter implements Template {
     let midY: number | null = null;
     if (mid > 0) {
       const lo = py + rw + lw + rw / 2, hi = py + ph - rw - lw - rw / 2;
-      if (mid < lo || mid > hi) throw new Error(`midRailHeight must be between ${Math.ceil(lo)} and ${Math.floor(hi)}`);
+      if (mid < lo || mid > hi) throw new InputError('midRailHeight', `midRailHeight must be between ${Math.ceil(lo)} and ${Math.floor(hi)}`);
       midY = mid;
     }
     const sections: [number, number][] = midY === null

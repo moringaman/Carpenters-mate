@@ -84,7 +84,7 @@ export default function HomeScreen({ navigation }: Props) {
               <Text style={styles.cardDesc}>{template.description}</Text>
               <View style={styles.cardMeta}>
                 <Text style={styles.cardMetaText}>
-                  {template.inputs.length} parameters
+                  {template.inputs.filter((i) => !i.advanced).length} parameters
                 </Text>
               </View>
             </View>

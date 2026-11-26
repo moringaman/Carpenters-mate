@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, SafeAreaView } from "react-native";
+import React, { useMemo, useState } from "react";
+import { View, Text, ScrollView, TouchableOpacity, SafeAreaView, useWindowDimensions } from "react-native";
 import Svg, { Rect, Line, Text as SvgText } from "react-native-svg";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp } from "@react-navigation/native";
@@ -8,7 +8,8 @@ import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter } from "
 import type { Template } from "@carpenters-mate/geometry-engine";
 import { BaseTemplate, BuildResult } from "../types";
 import { useTheme } from "../theme";
-import { Button, DimensionInput, SectionHeader, EmptyState } from "../components/ui";
+import { Button, SectionHeader } from "../components/ui";
+import { SizeFields, sizeErrors } from "../components/SizeFields";
 
 const TEMPLATES: Template[] = [
   new BoxSashWindow(),
@@ -56,17 +57,26 @@ export default function EditorScreen({ navigation, route }: Props) {
     setSelects(Object.fromEntries((t.selects ?? []).map((s) => [s.key, s.default])));
   };
 
+  const { width: screenW } = useWindowDimensions();
+  const errors = useMemo(() => sizeErrors(template, values, selects), [template, values, selects]);
+  const hasErrors = Object.keys(errors).length > 0;
+  const [buildError, setBuildError] = useState<string | null>(null);
+
   const handleCalculate = () => {
+    if (hasErrors) return;
     try {
       const result = template.build(values, selects);
+      setBuildError(null);
       navigation.navigate("Result", result as BuildResult);
     } catch (err) {
-      console.error("Build failed:", err);
+      setBuildError((err as Error).message);
     }
   };
 
-  const W = values.W ?? 900;
-  const H = values.H ?? 1200;
+  // the preview keeps a sane shape while a size is half-typed or out of range
+  const sane = (v: number | undefined, fallback: number) => (v !== undefined && Number.isFinite(v) && v > 0 ? v : fallback);
+  const W = sane(values.W, 900);
+  const H = sane(values.H, 1200);
   const SVG_MAX = 200;
   const scale = Math.min(SVG_MAX / Math.max(W, 1), SVG_MAX / Math.max(H, 1)) * 0.85;
   const fW = W * scale;
@@ -74,8 +84,8 @@ export default function EditorScreen({ navigation, route }: Props) {
   const PAD = 28;
   const svgW = fW + PAD * 2;
   const svgH = fH + PAD * 2;
-  const stileW = (template.defaults.stileWidth ?? 44) * scale;
-  const railW = (template.defaults.railWidth ?? 44) * scale;
+  const stileW = sane(values.stileWidth, template.defaults.stileWidth ?? 44) * scale;
+  const railW = sane(values.railWidth, template.defaults.railWidth ?? 44) * scale;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
@@ -129,15 +139,14 @@ export default function EditorScreen({ navigation, route }: Props) {
       >
         <SectionHeader title="Dimensions" />
         <View style={{ marginBottom: spacing.lg }}>
-          {template.inputs.map((input) => (
-            <DimensionInput
-              key={input.key}
-              label={input.label}
-              value={values[input.key] ?? input.default}
-              onChange={(v) => setValues((prev) => ({ ...prev, [input.key]: v }))}
-              unit="mm"
-            />
-          ))}
+          <SizeFields
+            key={template.id}
+            template={template}
+            values={values}
+            errors={errors}
+            columns={screenW >= 768 ? 2 : 1}
+            onChange={(k, v) => setValues((prev) => ({ ...prev, [k]: v }))}
+          />
         </View>
 
         {(template.selects ?? []).length > 0 && (
@@ -335,7 +344,12 @@ export default function EditorScreen({ navigation, route }: Props) {
           ...shadows.md,
         }}
       >
-        <Button variant="primary" size="lg" onPress={handleCalculate} style={{ alignSelf: "stretch" }}>
+        {(hasErrors || buildError) && (
+          <Text style={{ color: colors.error.DEFAULT, fontWeight: "600", marginBottom: spacing.sm }}>
+            {buildError ?? `Fix ${Object.keys(errors).length === 1 ? "the highlighted size" : `${Object.keys(errors).length} highlighted sizes`} to calculate`}
+          </Text>
+        )}
+        <Button variant="primary" size="lg" onPress={handleCalculate} disabled={hasErrors} style={{ alignSelf: "stretch" }}>
           Calculate
         </Button>
       </View>

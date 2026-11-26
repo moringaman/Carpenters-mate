@@ -3,6 +3,14 @@ export interface TemplateInput {
   label: string;
   unit: string;
   default: number;
+  /** Shop-standard size most people leave alone: shown under "Advanced". */
+  advanced?: boolean;
+  /** Smallest sensible value (inclusive). */
+  min?: number;
+  /** Largest sensible value (inclusive). */
+  max?: number;
+  /** Short explanation shown under the field. */
+  hint?: string;
 }
 
 export interface TemplateSelect {
