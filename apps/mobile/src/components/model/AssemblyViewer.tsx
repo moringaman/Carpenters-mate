@@ -17,6 +17,7 @@ export const MATERIAL_COLORS: Record<string, string> = {
   glass: "#A9D3E8",
   brass: "#C9A227",
   iron: "#4A4A4F",
+  steel: "#8A9099",
 };
 export const colorFor = (material: string) => MATERIAL_COLORS[material] ?? "#CFC7BA";
 
@@ -83,6 +84,8 @@ type Props = {
   hiddenIds?: Set<string>;
   dimensions?: Dimension[];
   onSelect?: (id: string | null) => void;
+  /** Angle (degrees) applied to parts flagged `tilt`, e.g. louvres: 0 = open. */
+  tiltAngle?: number;
 };
 
 export const AssemblyViewer = forwardRef<ViewerHandle, Props>(function AssemblyViewer(props, ref) {
@@ -210,7 +213,7 @@ function Floor({ y, size }: { y: number; size: number }) {
 }
 
 function Scene(props: Props & { centre: Vec3; bridge: React.MutableRefObject<{ group?: THREE.Group }>; twoStage: boolean }) {
-  const { model, explode, selectedId, highlightIds, fadedIds, hiddenIds, dimensions, centre, bridge, twoStage } = props;
+  const { model, explode, selectedId, highlightIds, fadedIds, hiddenIds, dimensions, centre, bridge, twoStage, tiltAngle = 0 } = props;
   return (
     <>
       <group scale={MIRROR} ref={(g) => { if (g) bridge.current.group = g; }}>
@@ -224,6 +227,7 @@ function Scene(props: Props & { centre: Vec3; bridge: React.MutableRefObject<{ g
             faded={!!fadedIds?.has(p.id)}
             highlighted={!!highlightIds?.has(p.id)}
             selected={selectedId === p.id}
+            tiltAngle={p.tilt ? tiltAngle : 0}
           />
         ))}
       </group>
@@ -304,8 +308,8 @@ function featureBoxes(part: PartInstance): Box[] {
   return out;
 }
 
-function PartMesh({ part, centre, offset, hidden, faded, highlighted, selected }: {
-  part: PartInstance; centre: Vec3; offset: Vec3; hidden: boolean; faded: boolean; highlighted: boolean; selected: boolean;
+function PartMesh({ part, centre, offset, hidden, faded, highlighted, selected, tiltAngle }: {
+  part: PartInstance; centre: Vec3; offset: Vec3; hidden: boolean; faded: boolean; highlighted: boolean; selected: boolean; tiltAngle: number;
 }) {
   const body = useMemo(() => bodyGeometry(part), [part]);
   const edges = useMemo(() => new THREE.EdgesGeometry(body, 20), [body]);
@@ -331,6 +335,8 @@ function PartMesh({ part, centre, offset, hidden, faded, highlighted, selected }
   );
   return (
     <group position={toModel(pos, centre)} rotation={rot} visible={!hidden}>
+      {/* tilting parts pivot about their own length axis (local x) */}
+      <group rotation={[rad(tiltAngle), 0, 0]}>
       <mesh geometry={body} userData={{ partId: part.id }}>{material(color)}</mesh>
       <lineSegments geometry={edges}>
         <lineBasicMaterial color={faded ? "#B8B2A8" : "#5C3A12"} transparent opacity={faded ? 0.35 : 0.8} />
@@ -341,6 +347,7 @@ function PartMesh({ part, centre, offset, hidden, faded, highlighted, selected }
           {material(x.recess ? RECESS : color)}
         </mesh>
       ))}
+      </group>
     </group>
   );
 }

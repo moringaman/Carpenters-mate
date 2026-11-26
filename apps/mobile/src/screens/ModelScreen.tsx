@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from "react-native";
 import { RouteProp } from "@react-navigation/native";
-import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, cutLength, cutListFromModel } from "@carpenters-mate/geometry-engine";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter, cutLength, cutListFromModel } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
 import type { AssemblyModel, CameraPreset, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
 
@@ -9,7 +9,10 @@ import { AssemblyViewer, ViewerHandle, colorFor, explodeOffset } from "../compon
 import { Slider } from "../components/model/Slider";
 import { useTheme } from "../theme";
 
-const TEMPLATES: Template[] = [new Cabinet(), new BoxSashWindow(), new Bookcase(), new PanelDoor()];
+const TEMPLATES: Template[] = [new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor()];
+
+/** Louvre slider: 0 = open (blades level) … 1 = closed. */
+const MAX_TILT = 80;
 
 export type ModelParams = {
   templateId?: string;
@@ -36,15 +39,23 @@ export default function ModelScreen({ route }: Props) {
   const params = route.params ?? {};
   const template = TEMPLATES.find((t) => t.id === (params.templateId ?? "cabinet")) ?? TEMPLATES[0];
 
-  const model: AssemblyModel | null = useMemo(() => {
-    if (!template.model) return null;
+  // Options (layout, frame, species…) can be changed live on this screen.
+  const [selects, setSelects] = useState<Record<string, string>>(
+    () => ({ ...Object.fromEntries((template.selects ?? []).map((s) => [s.key, s.default])), ...(params.selects ?? {}) }),
+  );
+  const { model, error } = useMemo((): { model: AssemblyModel | null; error?: string } => {
+    if (!template.model) return { model: null };
     const inputs = params.inputs ?? Object.fromEntries(template.inputs.map((i) => [i.key, i.default]));
-    const selects = params.selects ?? Object.fromEntries((template.selects ?? []).map((s) => [s.key, s.default]));
-    return template.model(inputs, selects);
-  }, [template, params.inputs, params.selects]);
+    try {
+      return { model: template.model(inputs, selects) };
+    } catch (e) {
+      return { model: null, error: (e as Error).message };
+    }
+  }, [template, params.inputs, selects]);
 
   const viewer = useRef<ViewerHandle>(null);
   const [explode, setExplode] = useState(0);
+  const [tilt, setTilt] = useState(0.2);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<PanelTab>("parts");
   const [stepIdx, setStepIdx] = useState(0);
@@ -95,8 +106,16 @@ export default function ModelScreen({ route }: Props) {
     return (
       <View style={[styles.fill, { alignItems: "center", justifyContent: "center", backgroundColor: colors.background }]}>
         <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.lg }}>
-          3D model is not available for {template.name} yet.
+          {error ? `Can't build this ${template.name.toLowerCase()}: ${error}` : `3D model is not available for ${template.name} yet.`}
         </Text>
+        {error && (
+          <TouchableOpacity
+            onPress={() => setSelects(Object.fromEntries((template.selects ?? []).map((s) => [s.key, s.default])))}
+            style={{ marginTop: spacing.md, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.accent }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700" }}>Reset options</Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
@@ -129,6 +148,7 @@ export default function ModelScreen({ route }: Props) {
           hiddenIds={hiddenIds}
           dimensions={step?.dimensions}
           onSelect={onSelect}
+          tiltAngle={tilt * MAX_TILT}
         />
       </View>
       {/* Overlay toolbar */}
@@ -147,13 +167,38 @@ export default function ModelScreen({ route }: Props) {
           <Text style={{ color: colors.textSecondary }}>{Math.round(explode * 100)}%</Text>
         </View>
         <Slider value={explode} onChange={setExplode} color={colors.accent} trackColor={colors.neutral[200]} />
+        {model.parts.some((p) => p.tilt) && (
+          <>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: spacing.sm }}>
+              <Text style={{ fontWeight: "700", color: colors.text }}>Louvres</Text>
+              <Text style={{ color: colors.textSecondary }}>{tilt < 0.05 ? "Open" : tilt > 0.95 ? "Closed" : `${Math.round(tilt * MAX_TILT)}°`}</Text>
+            </View>
+            <Slider value={tilt} onChange={setTilt} color={colors.info.DEFAULT} trackColor={colors.neutral[200]} />
+          </>
+        )}
       </View>
     </View>
   );
 
   // ── Right-hand panel ────────────────────────────────────────────────────
+  const optionsBlock = (template.selects ?? []).length > 0 && (
+    <View style={{ marginBottom: spacing.md }}>
+      {(template.selects ?? []).map((sel) => (
+        <View key={sel.key} style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
+          <Text style={{ width: 110, color: colors.textSecondary, fontWeight: "600" }}>{sel.label}</Text>
+          {sel.options.map((o) => chip(o.label, selects[sel.key] === o.value, () => {
+            setSelects({ ...selects, [sel.key]: o.value });
+            setSelectedId(null);
+            setStepIdx(0);
+          }, `${sel.key}-${o.value}`))}
+        </View>
+      ))}
+    </View>
+  );
+
   const partsTab = (
     <>
+      {optionsBlock}
       {selected ? <PartDetail part={selected} model={model} /> : (
         <Text style={{ color: colors.textSecondary, marginBottom: spacing.md }}>Tap a part in the model or the list to see its size.</Text>
       )}
@@ -187,7 +232,10 @@ export default function ModelScreen({ route }: Props) {
       </View>
       {step.adds.length > 0 && (
         <Section title="Parts added">
-          {step.adds.map((id) => {
+          {step.adds.length > 12 && (
+            <Text style={styles.li}>• {summarise(step.adds.map((id) => model.parts.find((x) => x.id === id)!.specName ?? model.parts.find((x) => x.id === id)!.name))}</Text>
+          )}
+          {step.adds.length <= 12 && step.adds.map((id) => {
             const p = model.parts.find((x) => x.id === id)!;
             return <Text key={id} style={styles.li}>• {p.name}  <Text style={{ color: colors.textSecondary }}>{dims(p.size)}</Text></Text>;
           })}
@@ -195,7 +243,10 @@ export default function ModelScreen({ route }: Props) {
       )}
       {step.joints.length > 0 && (
         <Section title="Joints">
-          {step.joints.map((jid) => {
+          {step.joints.length > 8 && (
+            <Text style={styles.li}>• {summarise(step.joints.map((jid) => model.joints.find((x) => x.id === jid)!.type.replace("-", " ")))}</Text>
+          )}
+          {step.joints.length <= 8 && step.joints.map((jid) => {
             const j = model.joints.find((x) => x.id === jid)!;
             const names = j.parts.map((pid) => model.parts.find((p) => p.id === pid)?.name ?? pid);
             return <Text key={jid} style={styles.li}>• {j.type.replace("-", " ")}: {names.join(" → ")}</Text>;

@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
-import { BoxSashWindow, Bookcase, Cabinet, PanelDoor } from "@carpenters-mate/geometry-engine";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
 import { BaseTemplate } from "../types";
 import { colors, shadows } from "../theme";
@@ -26,7 +26,7 @@ type Props = {
 };
 
 // Template metadata comes straight from the geometry engine (single source of truth).
-const templates: BaseTemplate[] = ([new BoxSashWindow(), new Bookcase(), new Cabinet(), new PanelDoor()] as Template[]).map(
+const templates: BaseTemplate[] = ([new BoxSashWindow(), new Bookcase(), new Cabinet(), new PanelDoor(), new PlantationShutter()] as Template[]).map(
   ({ id, name, description, inputs, selects, defaults }) => ({ id, name, description, inputs, selects, defaults })
 );
 
@@ -45,6 +45,7 @@ export default function HomeScreen({ navigation }: Props) {
           {([
             ["cabinet", "Face-Frame Cabinet", "🗄️"],
             ["box-sash", "Box Sash Window", "🪟"],
+            ["plantation-shutter", "Plantation Shutters", "🪵"],
           ] as const).map(([id, title, icon]) => (
             <TouchableOpacity
               key={id}
@@ -75,7 +76,7 @@ export default function HomeScreen({ navigation }: Props) {
           >
             <View style={styles.cardIcon}>
               <Text style={styles.cardIconText}>
-                {template.id.includes("sash") ? "🪟" : template.id.includes("bookcase") ? "📚" : template.id.includes("cabinet") ? "🗄️" : "🚪"}
+                {template.id.includes("sash") ? "🪟" : template.id.includes("bookcase") ? "📚" : template.id.includes("cabinet") ? "🗄️" : template.id.includes("shutter") ? "🪵" : "🚪"}
               </Text>
             </View>
             <View style={styles.cardContent}>

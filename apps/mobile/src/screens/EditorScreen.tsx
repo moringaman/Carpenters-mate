@@ -4,7 +4,7 @@ import Svg, { Rect, Line, Text as SvgText } from "react-native-svg";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp } from "@react-navigation/native";
 
-import { BoxSashWindow, Bookcase, Cabinet, PanelDoor } from "@carpenters-mate/geometry-engine";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
 import { BaseTemplate, BuildResult } from "../types";
 import { useTheme } from "../theme";
@@ -15,9 +15,10 @@ const TEMPLATES: Template[] = [
   new Bookcase(),
   new Cabinet(),
   new PanelDoor(),
+  new PlantationShutter(),
 ];
 
-const TAB_LABELS = ["Box Sash", "Bookcase", "Cabinet", "Panel Door"];
+const TAB_LABELS = ["Box Sash", "Bookcase", "Cabinet", "Panel Door", "Shutters"];
 
 type RootStackParamList = {
   Home: undefined;

@@ -10,11 +10,11 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp } from "@react-navigation/native";
 
 import { BuildResult, CutPart, BaseTemplate } from "../types";
-import { BoxSashWindow, Bookcase, Cabinet, PanelDoor } from "@carpenters-mate/geometry-engine";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
 
 /** Template ids whose engine template can build a 3D assembly model. */
-const MODEL_TEMPLATES = new Set<string>(([new Cabinet(), new BoxSashWindow(), new Bookcase(), new PanelDoor()] as Template[]).filter((t) => typeof t.model === "function").map((t) => t.id));
+const MODEL_TEMPLATES = new Set<string>(([new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor()] as Template[]).filter((t) => typeof t.model === "function").map((t) => t.id));
 import { useTheme } from "../theme";
 import { Card, SectionHeader, EmptyState, LoadingState } from "../components/ui";
 
@@ -25,6 +25,7 @@ const TEMPLATE_NAMES: Record<string, string> = {
   bookcase: "Bookcase",
   cabinet: "Cabinet",
   "panel-door": "Panel Door",
+  "plantation-shutter": "Plantation Shutters",
 };
 
 type RootStackParamList = {
