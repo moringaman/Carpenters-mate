@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from "react-native";
 import { RouteProp } from "@react-navigation/native";
-import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, cutListFromModel } from "@carpenters-mate/geometry-engine";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, cutLength, cutListFromModel } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
-import type { AssemblyModel, CameraPreset, PartInstance } from "@carpenters-mate/shared-types";
+import type { AssemblyModel, CameraPreset, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
 
-import { AssemblyViewer, ViewerHandle, colorFor } from "../components/model/AssemblyViewer";
+import { AssemblyViewer, ViewerHandle, colorFor, explodeOffset } from "../components/model/AssemblyViewer";
 import { Slider } from "../components/model/Slider";
 import { useTheme } from "../theme";
 
@@ -54,8 +54,22 @@ export default function ModelScreen({ route }: Props) {
   const inSteps = tab === "steps" && steps.length > 0;
   const step = inSteps ? steps[stepIdx] : undefined;
 
-  const goPreset = (p: CameraPreset) => { setPreset(p); viewer.current?.setPreset(p); };
-  useEffect(() => { if (step) goPreset(step.camera); }, [step?.n]);
+  const goPreset = (p: CameraPreset, focus?: Vec3) => { setPreset(p); viewer.current?.setPreset(p, focus); };
+  // A close-up follows its part as the model explodes: shift the focus by the
+  // explode offset of the step part nearest to it.
+  const twoStage = useMemo(() => !!model?.parts.some((p) => p.explode2), [model]);
+  const stepFocus = (): Vec3 | undefined => {
+    if (!step?.focus || !model) return step?.focus;
+    const f = step.focus;
+    const ids = new Set([...step.adds, ...step.joints.flatMap((jid) => model.joints.find((j) => j.id === jid)?.parts ?? [])]);
+    const candidates = model.parts.filter((p) => ids.size === 0 || ids.has(p.id));
+    const near = candidates.reduce((a, b) =>
+      Math.hypot(...b.position.map((v, i) => v - f[i])) < Math.hypot(...a.position.map((v, i) => v - f[i])) ? b : a);
+    const o = explodeOffset(near, explode, twoStage);
+    return [f[0] + o[0], f[1] + o[1], f[2] + o[2]];
+  };
+  useEffect(() => { if (step) goPreset(step.camera, stepFocus()); }, [step?.n]);
+  useEffect(() => { if (step?.focus) viewer.current?.setPreset(step.camera, stepFocus()); }, [explode]);
 
   // Step visibility: earlier steps faded, current step highlighted, later hidden.
   const { highlightIds, fadedIds, hiddenIds } = useMemo(() => {
@@ -252,6 +266,13 @@ export default function ModelScreen({ route }: Props) {
   );
 }
 
+/** ["tenon", "tenon", "rebate"] → "tenon ×2, rebate" */
+function summarise(items: string[]): string {
+  const counts = new Map<string, number>();
+  items.forEach((i) => counts.set(i, (counts.get(i) ?? 0) + 1));
+  return [...counts].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(", ");
+}
+
 function groupParts(parts: PartInstance[]): [string, PartInstance[]][] {
   const m = new Map<string, PartInstance[]>();
   parts.forEach((p) => m.set(p.group, [...(m.get(p.group) ?? []), p]));
@@ -269,9 +290,19 @@ function PartDetail({ part, model }: { part: PartInstance; model: AssemblyModel 
       </Text>
       <Text style={{ color: colors.textSecondary }}>L × W × T · {part.material} · {part.category}</Text>
       {part.notes ? <Text style={{ color: colors.text, marginTop: spacing.xs }}>{part.notes}</Text> : null}
+      {cutLength(part) !== part.size.length && (
+        <Text style={{ color: colors.text, marginTop: spacing.xs, fontWeight: "600" }}>
+          Cut length {fmt(cutLength(part))} mm (includes {part.features.filter((f) => f.type === "tenon" || f.type === "horn").map((f) => f.type).join(" + ")})
+        </Text>
+      )}
+      {part.features.length > 0 && (
+        <Text style={{ color: colors.textSecondary, marginTop: spacing.xs }}>
+          Features: {summarise(part.features.map((f) => f.type))}
+        </Text>
+      )}
       {joints.length > 0 && (
         <Text style={{ color: colors.textSecondary, marginTop: spacing.xs }}>
-          Joints: {joints.map((j) => j.type.replace("-", " ")).join(", ")}
+          Joints: {summarise(joints.map((j) => j.type.replace("-", " ")))}
         </Text>
       )}
     </View>

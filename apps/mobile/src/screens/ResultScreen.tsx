@@ -10,6 +10,11 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp } from "@react-navigation/native";
 
 import { BuildResult, CutPart, BaseTemplate } from "../types";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor } from "@carpenters-mate/geometry-engine";
+import type { Template } from "@carpenters-mate/geometry-engine";
+
+/** Template ids whose engine template can build a 3D assembly model. */
+const MODEL_TEMPLATES = new Set<string>(([new Cabinet(), new BoxSashWindow(), new Bookcase(), new PanelDoor()] as Template[]).filter((t) => typeof t.model === "function").map((t) => t.id));
 import { useTheme } from "../theme";
 import { Card, SectionHeader, EmptyState, LoadingState } from "../components/ui";
 
@@ -36,7 +41,7 @@ type Props = {
 
 export default function ResultScreen({ navigation, route }: Props) {
   const { cutList, glass, weights, templateId, inputs, selects } = route.params;
-  const has3D = templateId === "cabinet";
+  const has3D = MODEL_TEMPLATES.has(templateId);
   const { colors, spacing, typography, radii, shadows } = useTheme();
 
   const showGlass = !!glass && glass.height > 0 && glass.width > 0;
