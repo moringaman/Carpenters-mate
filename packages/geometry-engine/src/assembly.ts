@@ -69,6 +69,19 @@ export function placePart(
   return { ...base, position, rotation };
 }
 
+/** Features that stick out past the ends of a board and so add to its cut length. */
+const END_FEATURES = new Set(['tenon', 'horn']);
+
+/** Length to cut a part to: the body plus any tenons or horns on its ends. */
+export function cutLength(p: PartInstance): number {
+  return p.size.length + p.features
+    .filter((f) => END_FEATURES.has(f.type) && (f.face === 'end-left' || f.face === 'end-right'))
+    .reduce((sum, f) => sum + f.dims.length, 0);
+}
+
+/** Recessed features (cut into a board) that another part may legitimately occupy. */
+export const RECESS_FEATURES = new Set(['mortise', 'rebate', 'groove', 'housing', 'pocket']);
+
 /**
  * Derive a cut list from an assembly model: one line per partSpecId (in first
  * appearance order), qty = number of instances. All instances of a spec must
@@ -79,7 +92,8 @@ export function cutListFromModel(model: AssemblyModel): CutPart[] {
   for (const p of model.parts) {
     const existing = lines.get(p.partSpecId);
     if (existing) {
-      const { length, width, thickness } = p.size;
+      const { width, thickness } = p.size;
+      const length = cutLength(p);
       if (existing.length !== length || existing.width !== width || existing.thickness !== thickness) {
         throw new Error(`Part ${p.id} differs in size from other ${p.partSpecId} parts`);
       }
@@ -91,7 +105,7 @@ export function cutListFromModel(model: AssemblyModel): CutPart[] {
       name: p.specName ?? p.name,
       category: p.category,
       qty: 1,
-      length: p.size.length,
+      length: cutLength(p),
       width: p.size.width,
       thickness: p.size.thickness,
       ...(p.notes ? { notes: p.notes } : {}),

@@ -9,7 +9,8 @@ import type { PartCategory } from "./materials";
  *
  * Each part is a rectangular board. In its local frame the board's
  * length runs along local X, width along local Y and thickness along local Z,
- * centred on the origin. `rotation` (Euler XYZ, degrees — the same order
+ * centred on the origin. `size` is the board's body; end features (tenons,
+ * horns) extend beyond it and are added to the cut length. `rotation` (Euler XYZ, degrees — the same order
  * three.js uses) orients the board, and `position` is where its centre sits
  * in world space.
  */
@@ -22,7 +23,8 @@ export type FeatureType =
   | "groove"
   | "housing"
   | "horn"
-  | "bevel";
+  | "bevel"
+  | "pocket";
 
 /** Which face of the board a feature is cut into (in the part's local frame). */
 export type PartFace =
@@ -40,6 +42,8 @@ export interface Feature {
   dims: { length: number; width: number; depth: number };
   /** Distance of the feature's start from the part's local -X end (mm). */
   offset?: number;
+  /** Position across the face from the board's centre line (mm), for faces where that matters. */
+  across?: number;
   /** For bevels: angle in degrees. */
   angle?: number;
   note?: string;
@@ -67,6 +71,12 @@ export interface PartInstance {
   group: string;
   /** Offset (mm) applied at full explode (slider = 1). */
   explode: Vec3;
+  /**
+   * Optional second explode stage. When any part has one, the slider's first
+   * half applies `explode` (sub-assemblies leave the frame) and the second half
+   * adds `explode2` (sub-assemblies come apart into their parts).
+   */
+  explode2?: Vec3;
   notes?: string;
 }
 
@@ -79,7 +89,9 @@ export type JointType =
   | "glue-pin"
   | "shelf-pin"
   | "hinge"
-  | "rebate";
+  | "rebate"
+  | "glazing"
+  | "sash-cord";
 
 export interface Joint {
   id: string;
@@ -109,6 +121,8 @@ export interface BuildStep {
   tools: string[];
   tip?: string;
   camera: CameraPreset;
+  /** World point (mm) the camera looks at, e.g. a joint for a "detail" close-up. Defaults to the model centre. */
+  focus?: Vec3;
 }
 
 export interface AssemblyModel {
