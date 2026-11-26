@@ -18,6 +18,7 @@ type RootStackParamList = {
   Home: undefined;
   Editor: { template: BaseTemplate };
   Result: any;
+  Model: { templateId?: string } | undefined;
 };
 
 type Props = {
@@ -38,6 +39,21 @@ export default function HomeScreen({ navigation }: Props) {
           <Text style={styles.subtitle}>Parametric Cut Lists</Text>
           <View style={styles.divider} />
         </View>
+
+        <TouchableOpacity
+          style={[styles.card, styles.featureCard]}
+          activeOpacity={0.8}
+          onPress={() => navigation.navigate("Model", { templateId: "cabinet" })}
+        >
+          <View style={[styles.cardIcon, { backgroundColor: colors.accent }]}>
+            <Text style={styles.cardIconText}>🧊</Text>
+          </View>
+          <View style={styles.cardContent}>
+            <Text style={styles.cardTitle}>3D Build Plan · Cabinet</Text>
+            <Text style={styles.cardDesc}>Orbit the model, explode it, tap parts for sizes, and step through the build.</Text>
+          </View>
+          <Text style={styles.cardArrow}>→</Text>
+        </TouchableOpacity>
 
         <Text style={styles.sectionTitle}>Select a Template</Text>
 
@@ -127,6 +143,7 @@ const styles = StyleSheet.create({
     marginRight: 16,
   },
   cardIconText: { fontSize: 28 },
+  featureCard: { borderColor: colors.accent, borderWidth: 2, marginBottom: 28 },
   cardContent: { flex: 1 },
   cardTitle: { 
     fontSize: 18, 

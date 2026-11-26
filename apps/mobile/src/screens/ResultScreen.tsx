@@ -26,6 +26,7 @@ type RootStackParamList = {
   Home: undefined;
   Editor: { template?: BaseTemplate };
   Result: BuildResult;
+  Model: { templateId?: string; inputs?: Record<string, number>; selects?: Record<string, string> } | undefined;
 };
 
 type Props = {
@@ -34,7 +35,8 @@ type Props = {
 };
 
 export default function ResultScreen({ navigation, route }: Props) {
-  const { cutList, glass, weights, templateId } = route.params;
+  const { cutList, glass, weights, templateId, inputs, selects } = route.params;
+  const has3D = templateId === "cabinet";
   const { colors, spacing, typography, radii, shadows } = useTheme();
 
   const showGlass = !!glass && glass.height > 0 && glass.width > 0;
@@ -147,6 +149,23 @@ export default function ResultScreen({ navigation, route }: Props) {
         >
           {templateName}
         </Text>
+        {has3D && (
+          <TouchableOpacity
+            onPress={() => navigation.navigate("Model", { templateId, inputs, selects })}
+            style={{
+              paddingHorizontal: spacing.sm,
+              paddingVertical: spacing.xs,
+              borderRadius: radii.md,
+              backgroundColor: colors.accent,
+              marginRight: spacing.sm,
+            }}
+            activeOpacity={0.75}
+          >
+            <Text style={{ fontSize: typography.fontSize.sm, color: "#fff", fontWeight: typography.fontWeight.bold }}>
+              View in 3D
+            </Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           style={{
