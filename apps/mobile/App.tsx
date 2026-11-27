@@ -45,7 +45,7 @@ export default function App() {
         <Stack.Screen
           name="Result"
           component={ResultScreen}
-          options={{ title: "Build Plan" }}
+          options={{ title: "Build Plan", headerShown: false }}
         />
         <Stack.Screen
           name="Model"

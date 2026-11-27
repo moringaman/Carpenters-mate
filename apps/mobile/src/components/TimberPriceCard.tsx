@@ -5,6 +5,7 @@ import { solidMaterialForSpecies, materialLabel, CostLine } from '@carpenters-ma
 import { usePricing } from '../hooks/usePricing';
 import { formatPrice } from '../utils/timberCalculator';
 import { colors, shadows } from '../theme';
+import { HatchedProgress } from './ui';
 
 interface TimberPriceCardProps {
   cutList: CutPart[];
@@ -122,9 +123,34 @@ export default function TimberPriceCard({ cutList, woodSpecies }: TimberPriceCar
         ) : (
           <>
             <View style={styles.priceRow}>
-              <Text style={styles.priceLabel}>Estimated Cost</Text>
+              <Text style={styles.priceLabel}>Estimated cost</Text>
               <Text style={styles.priceValue}>{estimate ? formatPrice(estimate.total) : '–'}</Text>
             </View>
+            {estimate && estimate.total > 0 && (() => {
+              const split = groups
+                .map(({ title, group }, i) => ({
+                  title,
+                  value: estimate.lines.filter((l) => l.group === group).reduce((a, l) => a + (l.total ?? 0), 0),
+                  color: [colors.primary[400], colors.amber[500], colors.peach[200], colors.neutral[200]][i],
+                  hatch: [colors.primary[500], colors.amber[700], colors.peach[300], colors.neutral[300]][i],
+                }))
+                .filter((g) => g.value > 0);
+              return (
+                <>
+                  <HatchedProgress segments={split} height={14} style={{ marginTop: 14 }} />
+                  <View style={styles.legend}>
+                    {split.map((g) => (
+                      <View key={g.title} style={styles.legendItem}>
+                        <View style={[styles.legendDot, { backgroundColor: g.color }]} />
+                        <Text style={styles.legendText}>
+                          {g.title.charAt(0) + g.title.slice(1).toLowerCase()} {Math.round((g.value / estimate.total) * 100)}%
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              );
+            })()}
             {estimate && (
               <Text style={styles.note}>
                 {estimate.pricesFetchedAt
@@ -165,52 +191,58 @@ export default function TimberPriceCard({ cutList, woodSpecies }: TimberPriceCar
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    padding: 18,
+    backgroundColor: colors.glass,
+    borderRadius: 28,
+    padding: 24,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: colors.cardBorder,
+    borderColor: colors.glassBorder,
     ...shadows.card,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 24,
+    fontWeight: '800',
+    fontStyle: 'italic',
     color: colors.text,
-    marginBottom: 16,
+    marginBottom: 18,
+    letterSpacing: -0.3,
   },
   categorySelector: {
     flexDirection: 'row',
-    marginBottom: 16,
+    flexWrap: 'wrap',
+    marginBottom: 18,
     gap: 8,
   },
   categoryButton: {
-    flex: 1,
     paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    backgroundColor: colors.background,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.inputBorder,
   },
   categoryButtonActive: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
+    backgroundColor: colors.primary[500],
+    borderColor: colors.primary[500],
+    ...shadows.button,
   },
   categoryText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  categoryTextActive: {
     color: colors.text,
   },
+  categoryTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
   summaryBox: {
-    backgroundColor: colors.backgroundWarm,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
+    backgroundColor: colors.peach[50],
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: colors.peach[200],
   },
   summaryRow: {
     flexDirection: 'row',
@@ -229,55 +261,79 @@ const styles = StyleSheet.create({
   priceRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    alignItems: 'flex-end',
   },
   priceLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: colors.text,
+    color: colors.textSecondary,
+    marginBottom: 8,
   },
   priceValue: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: colors.accent,
+    fontSize: 48,
+    lineHeight: 54,
+    fontWeight: '300',
+    color: colors.text,
+    letterSpacing: -1,
+    fontVariant: ['tabular-nums'],
+  },
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+    marginTop: 10,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  legendText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textSecondary,
   },
   note: {
     fontSize: 12,
     color: colors.textSecondary,
-    marginTop: 8,
-    fontStyle: 'italic',
+    marginTop: 10,
+    lineHeight: 17,
   },
   requirementsList: {
-    marginTop: 8,
+    marginTop: 4,
   },
   sectionTitle: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
-    color: colors.textLight,
-    letterSpacing: 1,
-    marginBottom: 12,
+    color: colors.textSecondary,
+    letterSpacing: 1.4,
+    marginBottom: 10,
+    marginTop: 4,
   },
   requirementItem: {
-    backgroundColor: colors.background,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
+    backgroundColor: colors.glassStrong,
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 10,
     borderWidth: 1,
     borderColor: colors.border,
   },
   reqHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 8,
   },
   thickness: {
     fontSize: 16,
     fontWeight: '700',
-    color: colors.primaryDark,
+    color: colors.text,
+    flexShrink: 1,
   },
   reqArea: {
     fontSize: 14,
@@ -290,9 +346,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   reqPrice: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.accent,
+    fontSize: 20,
+    fontWeight: '300',
+    color: colors.primary[600],
+    fontVariant: ['tabular-nums'],
   },
   partsList: {
     marginBottom: 8,
@@ -304,27 +361,26 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   partItem: {
-    fontSize: 12,
+    fontSize: 13,
     color: colors.textSecondary,
     flex: 1,
   },
   partCost: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: colors.text,
+    fontVariant: ['tabular-nums'],
   },
   sheetsInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 8,
+    paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     marginTop: 4,
+    gap: 4,
   },
   sheetsText: {
-    fontSize: 12,
-    color: colors.textSecondary,
+    fontSize: 13,
+    color: colors.text,
     fontWeight: '500',
   },
   moreParts: {
@@ -343,9 +399,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   matchedLabel: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    flex: 1,
+    fontSize: 12,
+    color: colors.primary[700],
+    fontWeight: '600',
   },
   matchedPrice: {
     fontSize: 13,
@@ -359,7 +415,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: 'rgba(255,255,255,0.7)',
-    borderRadius: 16,
+    borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
   },
