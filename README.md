@@ -133,6 +133,8 @@ pnpm --filter @carpenters-mate/api test:e2e                # API end-to-end test
 
 Metro normally uses port 8081. The mobile scripts (`dev:mobile`, `android`, `web` and `pnpm dev`) pick the first free port from 8081 upward and print it, for example `Metro port: 8082 (8081 is busy)`. To use a set port, pass it yourself (`pnpm dev:mobile -- --port 8090`) or set `RCT_METRO_PORT`.
 
+Once Metro is up, the script also opens the app on every running emulator or USB device that has it installed. It points the app at this Metro (the same setting as Dev Menu, then Change bundle location), forwards the port with `adb reverse`, and relaunches the app. Without this, the debug app would load from port 8081, which may be another project's Metro. Set `CM_NO_AUTO_OPEN=1` to turn it off.
+
 ### How the shared packages are consumed
 
 `shared-types`, `geometry-engine` and `pricing-engine` are written in TypeScript and used in two ways:
@@ -167,7 +169,15 @@ The app is designed for landscape tablets first. To preview it:
    pnpm android
    ```
 
-   The first build takes a few minutes. After that, `pnpm dev:mobile` is enough. Press `a` in the Metro terminal to open the app on the emulator.
+   The first build takes a few minutes. You only need to do this again after changing native code or dependencies.
+
+   After that, day to day:
+
+   ```bash
+   pnpm db:up            # if the database isn't running
+   pnpm emulator:tablet  # if the emulator isn't running
+   pnpm dev              # API + Metro; opens the app on the emulator when Metro is ready
+   ```
 
 4. **Open a 3D plan.** On the home screen, tap a **3D Build Plan** card, or configure a design and tap **View in 3D** on its result.
 

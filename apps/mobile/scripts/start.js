@@ -12,12 +12,16 @@
  *
  * An explicit port always wins: pass --port <n> (or -p <n>) yourself, or set
  * RCT_METRO_PORT.
+ *
+ * When Metro is up, it also points the installed debug app on any attached
+ * Android emulator/device at this port and launches it (see openOnAndroid).
  */
 const fs = require('fs');
+const http = require('http');
 const net = require('net');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const FIRST_PORT = 8081;
 const LAST_PORT = 8199;
@@ -54,6 +58,82 @@ function explicitPort(args) {
     if (a.startsWith('--port=')) return a.slice('--port='.length);
   }
   return undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Opening the app on Android
+//
+// The debug app is a plain React Native build (no Expo dev client). It loads
+// its bundle from the port baked in at build time, normally 8081, and on this
+// kind of machine 8081 may be another project's Metro. So once our Metro is
+// up, for every attached device or emulator with the app installed we point
+// the app's dev-server setting (the same one as Dev Menu > Change bundle
+// location) at localhost:<port>, forward that port with `adb reverse`, and
+// (re)launch the app. Set CM_NO_AUTO_OPEN=1 to skip this.
+// ---------------------------------------------------------------------------
+const APP_ID = require('../app.json').expo.android.package;
+
+function adbPath(env) {
+  const sdk = env.ANDROID_HOME || env.ANDROID_SDK_ROOT;
+  const candidate = sdk && path.join(sdk, 'platform-tools', 'adb');
+  return candidate && fs.existsSync(candidate) ? candidate : 'adb';
+}
+
+function adb(env, serial, args, input) {
+  const res = spawnSync(adbPath(env), serial ? ['-s', serial, ...args] : args, { input, encoding: 'utf8' });
+  if (res.error) throw res.error;
+  return res;
+}
+
+async function waitForMetro(port, timeoutMs = 180000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const ok = await new Promise((resolve) => {
+      const req = http.get({ host: '127.0.0.1', port, path: '/status', timeout: 2000 }, (res) => {
+        let body = '';
+        res.on('data', (c) => (body += c));
+        res.on('end', () => resolve(body.includes('packager-status:running')));
+      });
+      req.on('error', () => resolve(false));
+      req.on('timeout', () => req.destroy());
+    });
+    if (ok) return true;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return false;
+}
+
+async function openOnAndroid(env, port) {
+  let devices;
+  try {
+    devices = adb(env, null, ['devices'])
+      .stdout.split('\n')
+      .slice(1)
+      .map((line) => line.trim().split(/\s+/))
+      .filter(([serial, state]) => serial && state === 'device')
+      .map(([serial]) => serial);
+  } catch {
+    return; // no adb on this machine
+  }
+  if (devices.length === 0) return;
+  if (!(await waitForMetro(port))) return;
+
+  const prefs = `shared_prefs/${APP_ID}_preferences.xml`;
+  const xml =
+    `<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n` +
+    `    <string name="debug_http_host">localhost:${port}</string>\n</map>\n`;
+
+  for (const serial of devices) {
+    if (!adb(env, serial, ['shell', 'pm', 'path', APP_ID]).stdout.includes('package:')) {
+      console.log(`  ${serial}: ${APP_ID} isn't installed yet. Run \`pnpm android\` once to build it.`);
+      continue;
+    }
+    adb(env, serial, ['shell', 'am', 'force-stop', APP_ID]);
+    adb(env, serial, ['shell', `run-as ${APP_ID} sh -c 'mkdir -p shared_prefs && cat > ${prefs}'`], xml);
+    adb(env, serial, ['reverse', `tcp:${port}`, `tcp:${port}`]);
+    adb(env, serial, ['shell', 'am', 'start', '-n', `${APP_ID}/.MainActivity`]);
+    console.log(`  Opened ${APP_ID} on ${serial}, loading from Metro on port ${port}`);
+  }
 }
 
 async function main() {
@@ -93,6 +173,11 @@ async function main() {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(signal, () => child.kill(signal));
   }
+  const command = args[0];
+  if (command === 'start' && !args.includes('--web') && !process.env.CM_NO_AUTO_OPEN) {
+    openOnAndroid(env, port).catch((err) => console.warn(`  Could not open the app on Android: ${err.message}`));
+  }
+
   child.on('exit', (code, signal) => {
     if (signal) {
       process.removeAllListeners(signal);
