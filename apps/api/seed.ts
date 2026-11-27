@@ -2,8 +2,10 @@ import './src/load-env';
 import { DataSource } from 'typeorm';
 import { Timber, TimberCategory } from './src/timber/timber.entity';
 
-// Seeds the database in DATABASE_URL (see apps/api/.env) with a stub price
-// list, so the app has prices before the scraper has run. Safe to re-run:
+// Seeds the database in DATABASE_URL (see apps/api/.env) with a SAMPLE price
+// list (source 'stub': listing "From" prices with no sizes, so the app can't
+// cost with them). Run `pnpm prices:refresh` for real supplier prices; that
+// marks these rows unavailable. Safe to re-run:
 // products already present (same quickCode) are left alone.
 if (!process.env.DATABASE_URL) {
   console.error('DATABASE_URL is not set (copy apps/api/.env.example to apps/api/.env)');
@@ -84,6 +86,7 @@ async function seed() {
     timber.quickCode = item.quickCode;
     timber.productUrl = '';
     timber.isAvailable = true;
+    timber.source = 'stub';
     await timberRepo.save(timber);
     added++;
   }

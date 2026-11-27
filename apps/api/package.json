@@ -20,7 +20,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "dev": "nest start --watch",
     "type-check": "tsc --noEmit -p tsconfig.json",
-    "seed": "ts-node --transpile-only seed.ts"
+    "seed": "ts-node --transpile-only seed.ts",
+    "prices:refresh": "ts-node --transpile-only scripts/refresh-prices.ts"
   },
   "dependencies": {
     "@carpenters-mate/shared-types": "workspace:*",

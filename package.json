@@ -17,7 +17,8 @@
     "emulator:tablet": "${ANDROID_HOME:-$HOME/Android/Sdk}/emulator/emulator -avd Pixel_Tablet",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
-    "db:seed": "pnpm --filter @carpenters-mate/api seed"
+    "db:seed": "pnpm --filter @carpenters-mate/api seed",
+    "prices:refresh": "pnpm --filter @carpenters-mate/api prices:refresh"
   },
   "devDependencies": {
     "turbo": "^2.9.18",

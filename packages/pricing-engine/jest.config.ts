@@ -7,6 +7,7 @@ export default {
   moduleNameMapper: {
     '^@carpenters-mate/shared-types$': '<rootDir>/../shared-types/src/index.ts',
     '^@carpenters-mate/shared-types/(.*)$': '<rootDir>/../shared-types/src/$1',
+    '^@carpenters-mate/geometry-engine$': '<rootDir>/../geometry-engine/src/index.ts',
   },
   testPathIgnorePatterns: ['/node_modules/', '/\\._'],
 };
