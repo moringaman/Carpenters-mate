@@ -67,17 +67,17 @@ export function NumberField({ input, value, onChange, error, compact }: FieldPro
           selectTextOnFocus
           accessibilityLabel={input.label}
           style={{
-            flex: 1, height: compact ? 46 : 50, borderWidth: error ? 2 : 1, borderColor: error ? colors.error.DEFAULT : colors.border,
-            borderRadius: radii.md, paddingHorizontal: spacing.sm, fontSize: typography.fontSize.lg, color: colors.text,
-            backgroundColor: colors.surface, fontVariant: ["tabular-nums"],
+            flex: 1, height: compact ? 46 : 50, borderWidth: error ? 2 : 1, borderColor: error ? colors.error.DEFAULT : colors.inputBorder,
+            borderRadius: radii.md, paddingHorizontal: spacing.md, fontSize: typography.fontSize.lg, color: colors.text,
+            backgroundColor: colors.input, fontVariant: ["tabular-nums"],
           }}
         />
         {canInch ? (
           <TouchableOpacity
             onPress={() => { const next = !inches; setInches(next); setText(next ? fmt(+(value / 25.4).toFixed(3)) : fmt(value)); }}
-            style={{ marginLeft: spacing.xs, minWidth: 52, height: compact ? 46 : 50, alignItems: "center", justifyContent: "center", backgroundColor: colors.neutral[100], borderRadius: radii.md }}
+            style={{ marginLeft: spacing.xs, minWidth: 52, height: compact ? 46 : 50, alignItems: "center", justifyContent: "center", backgroundColor: colors.peach[100], borderRadius: radii.full }}
           >
-            <Text style={{ fontSize: typography.fontSize.sm, color: colors.textSecondary, fontWeight: "600" }}>{inches ? "in" : "mm"}</Text>
+            <Text style={{ fontSize: typography.fontSize.sm, color: colors.primary[700], fontWeight: "700" }}>{inches ? "in" : "mm"}</Text>
           </TouchableOpacity>
         ) : (
           <Text style={{ marginLeft: spacing.sm, minWidth: 30, color: colors.textSecondary }}>{input.unit === "qty" ? "" : input.unit}</Text>
@@ -129,14 +129,14 @@ export function SizeFields({ template, values, onChange, errors, compact, column
         <Text style={{ color: colors.error.DEFAULT, fontWeight: "600", marginBottom: spacing.sm }}>{errors._}</Text>
       ) : null}
       {adv.length > 0 && (
-        <View style={{ borderWidth: 1, borderColor: advErrors ? colors.error.DEFAULT : colors.border, borderRadius: radii.lg, backgroundColor: colors.backgroundWarm, marginTop: spacing.xs }}>
+        <View style={{ borderWidth: 1, borderColor: advErrors ? colors.error.DEFAULT : colors.glassBorder, borderRadius: radii.lg, backgroundColor: colors.glassMuted, marginTop: spacing.xs }}>
           <TouchableOpacity
             onPress={() => setOpen(!open)}
             accessibilityRole="button"
             accessibilityState={{ expanded: open }}
             style={{ flexDirection: "row", alignItems: "center", padding: spacing.md, minHeight: 56 }}
           >
-            <Text style={{ fontSize: 18, color: colors.textSecondary, width: 24 }}>{open ? "▾" : "▸"}</Text>
+            <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.glassStrong, alignItems: "center", justifyContent: "center", marginRight: spacing.sm }}><Text style={{ fontSize: 18, lineHeight: 22, color: colors.primary[600], fontWeight: "700" }}>{open ? "⌄" : "›"}</Text></View>
             <View style={{ flex: 1 }}>
               <Text style={{ fontWeight: "800", color: colors.text, fontSize: typography.fontSize.md }}>Advanced</Text>
               <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs }}>
@@ -155,7 +155,7 @@ export function SizeFields({ template, values, onChange, errors, compact, column
               {changed > 0 && (
                 <TouchableOpacity
                   onPress={() => adv.forEach((i) => onChange(i.key, i.default))}
-                  style={{ alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: spacing.md, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, marginBottom: spacing.sm }}
+                  style={{ alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: spacing.md, borderRadius: radii.full, borderWidth: 1, borderColor: colors.glassBorder, backgroundColor: colors.glassStrong, marginBottom: spacing.sm }}
                 >
                   <Text style={{ fontWeight: "700", color: colors.text }}>Reset advanced to standard</Text>
                 </TouchableOpacity>

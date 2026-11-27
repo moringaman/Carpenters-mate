@@ -29,11 +29,11 @@ export function Slider({ value, onChange, color, trackColor }: Props) {
     setWidth(e.nativeEvent.layout.width);
   };
 
-  const thumb = 24;
+  const thumb = 26;
   return (
     <View onLayout={onLayout} {...responder.panHandlers} style={{ height: 36, justifyContent: "center" }}>
-      <View pointerEvents="none" style={{ height: 6, borderRadius: 3, backgroundColor: trackColor }}>
-        <View style={{ width: value * width, height: 6, borderRadius: 3, backgroundColor: color }} />
+      <View pointerEvents="none" style={{ height: 8, borderRadius: 4, backgroundColor: trackColor }}>
+        <View style={{ width: value * width, height: 8, borderRadius: 4, backgroundColor: color }} />
       </View>
       <View
         pointerEvents="none"
@@ -41,7 +41,8 @@ export function Slider({ value, onChange, color, trackColor }: Props) {
           position: "absolute",
           left: value * width - thumb / 2,
           width: thumb, height: thumb, borderRadius: thumb / 2,
-          backgroundColor: "#fff", borderWidth: 3, borderColor: color,
+          backgroundColor: "#fff", borderWidth: 4, borderColor: color,
+          shadowColor: "#8A5A3C", shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3,
         }}
       />
     </View>

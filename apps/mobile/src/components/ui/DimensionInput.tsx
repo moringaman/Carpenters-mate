@@ -29,9 +29,9 @@ export function DimensionInput({ label, value, onChange, unit = 'mm', min, max }
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <TextInput
           value={displayValue} onChangeText={handleChange} keyboardType="decimal-pad"
-          style={{ flex: 1, height: theme.components.inputHeight.md, borderWidth: 1, borderColor: theme.colors.neutral[200], borderRadius: theme.radii.md, paddingHorizontal: theme.spacing.sm, fontSize: theme.typography.fontSize.md, color: theme.colors.neutral[900] }}
+          style={{ flex: 1, height: theme.components.inputHeight.md, borderWidth: 1, borderColor: theme.colors.inputBorder, backgroundColor: theme.colors.input, borderRadius: theme.radii.md, paddingHorizontal: theme.spacing.md, fontSize: theme.typography.fontSize.md, color: theme.colors.neutral[900] }}
         />
-        <TouchableOpacity onPress={() => setDisplayUnit(u => u === 'mm' ? 'inches' : 'mm')} style={{ marginLeft: theme.spacing.xs, paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs, backgroundColor: theme.colors.neutral[100], borderRadius: theme.radii.sm }}>
+        <TouchableOpacity onPress={() => setDisplayUnit(u => u === 'mm' ? 'inches' : 'mm')} style={{ marginLeft: theme.spacing.xs, paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs, backgroundColor: theme.colors.peach[100], borderRadius: theme.radii.full }}>
           <Text style={{ fontSize: theme.typography.fontSize.sm, color: theme.colors.neutral[600] }}>{displayUnit}</Text>
         </TouchableOpacity>
       </View>

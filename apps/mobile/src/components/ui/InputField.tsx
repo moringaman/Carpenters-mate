@@ -25,10 +25,10 @@ export function InputField({ label, value, onChangeText, keyboardType, error, he
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         style={{
           height: theme.components.inputHeight.md, borderWidth: 1,
-          borderColor: error ? theme.colors.error.DEFAULT : focused ? theme.colors.primary[500] : theme.colors.neutral[200],
+          borderColor: error ? theme.colors.error.DEFAULT : focused ? theme.colors.primary[400] : theme.colors.inputBorder,
           borderRadius: theme.radii.md, paddingHorizontal: theme.spacing.sm,
           fontSize: theme.typography.fontSize.md, color: theme.colors.neutral[900],
-          backgroundColor: disabled ? theme.colors.neutral[100] : theme.colors.neutral[0],
+          backgroundColor: disabled ? theme.colors.neutral[100] : theme.colors.input,
         }}
       />
       {error && <Text style={{ color: theme.colors.error.DEFAULT, fontSize: theme.typography.fontSize.xs, marginTop: 2 }}>{error}</Text>}

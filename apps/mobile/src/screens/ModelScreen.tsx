@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from "react-native";
-import { RouteProp } from "@react-navigation/native";
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar, useWindowDimensions } from "react-native";
+import { RouteProp, useNavigation } from "@react-navigation/native";
 import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter, cutLength, cutListFromModel } from "@carpenters-mate/geometry-engine";
 import { InputError, validateInputs } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
@@ -10,6 +10,7 @@ import { AssemblyViewer, ViewerHandle, colorFor, explodeOffset } from "../compon
 import { Slider } from "../components/model/Slider";
 import { SizeFields } from "../components/SizeFields";
 import { useTheme } from "../theme";
+import { Gradient, Heading, HatchedProgress, IconButton, PillTabs } from "../components/ui";
 
 const TEMPLATES: Template[] = [new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor()];
 
@@ -34,7 +35,8 @@ const dims = (p: { length: number; width: number; thickness: number }) =>
   `${fmt(p.length)} × ${fmt(p.width)} × ${fmt(p.thickness)}`;
 
 export default function ModelScreen({ route }: Props) {
-  const { colors, spacing, typography, radii } = useTheme();
+  const { colors, spacing, typography, radii, shadows, gradients } = useTheme();
+  const navigation = useNavigation();
   const { width, height } = useWindowDimensions();
   const wide = width >= WIDE_BREAKPOINT;
 
@@ -170,18 +172,19 @@ export default function ModelScreen({ route }: Props) {
       key={key ?? label}
       onPress={onPress}
       style={{
-        paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: radii.full,
-        backgroundColor: active ? colors.accent : colors.surface,
-        borderWidth: 1, borderColor: active ? colors.accent : colors.border, marginRight: spacing.xs,
+        paddingHorizontal: spacing.md, paddingVertical: 9, borderRadius: radii.full,
+        backgroundColor: active ? colors.primary[500] : colors.glassStrong,
+        borderWidth: 1, borderColor: active ? colors.primary[500] : colors.glassBorder, marginRight: spacing.xs,
+        ...(active ? shadows.button : shadows.sm),
       }}
     >
-      <Text style={{ color: active ? "#fff" : colors.text, fontWeight: "600", fontSize: typography.fontSize.sm }}>{label}</Text>
+      <Text style={{ color: active ? "#fff" : colors.text, fontWeight: active ? "700" : "600", fontSize: typography.fontSize.sm }}>{label}</Text>
     </TouchableOpacity>
   );
 
   // ── Viewport ────────────────────────────────────────────────────────────
   const viewport = (
-    <View style={wide ? { flex: 0.68 } : { height: Math.max(320, height * 0.5) }}>
+    <View style={[wide ? { flex: 0.66 } : { height: Math.max(320, height * 0.5) }, { margin: spacing.md, marginRight: wide ? 0 : spacing.md, borderRadius: radii.xl, overflow: "hidden", borderWidth: 1, borderColor: colors.glassBorder, ...shadows.md }]}>
       <View style={styles.fill}>
         <AssemblyViewer
           ref={viewer}
@@ -202,7 +205,7 @@ export default function ModelScreen({ route }: Props) {
         <ZoomButton label="+" onPress={() => viewer.current?.zoomBy(1.5)} accessibilityLabel="Zoom in" />
         <ZoomButton label="−" onPress={() => viewer.current?.zoomBy(1 / 1.5)} accessibilityLabel="Zoom out" />
         <ZoomButton label="Fit" small onPress={() => { setFramedId(null); viewer.current?.fit(); }} accessibilityLabel="Fit the whole model" />
-        <View style={[styles.zoomBadge, { borderRadius: radii.sm }]}>
+        <View style={[styles.zoomBadge, { borderRadius: radii.full, ...shadows.sm }]}>
           <Text style={{ fontWeight: "700", color: colors.text, fontVariant: ["tabular-nums"], fontSize: 13 }}>
             {zoom >= 1000 ? `${(zoom / 100).toFixed(0)}×` : `${zoom}%`}
           </Text>
@@ -210,27 +213,33 @@ export default function ModelScreen({ route }: Props) {
       </View>
       {/* Overlay toolbar */}
       <View pointerEvents="box-none" style={[styles.overlayTop, { padding: spacing.md }]}>
-        <View style={{ flexDirection: "row" }}>
-          {(["front", "back", "top", "iso"] as CameraPreset[]).map((p) =>
-            chip(p[0].toUpperCase() + p.slice(1), preset === p, () => goPreset(p), p))}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+        <IconButton icon="←" accessibilityLabel="Back" onPress={() => navigation.goBack()} />
+        <PillTabs
+          size="sm"
+          tabs={(["front", "back", "top", "iso"] as CameraPreset[]).map((p) => ({ id: p, label: p[0].toUpperCase() + p.slice(1) }))}
+          value={preset as CameraPreset}
+          onChange={(p) => goPreset(p)}
+          style={{ backgroundColor: "rgba(255,255,255,0.55)" }}
+        />
         </View>
-        <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs, marginTop: 6 }}>
+        <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs, marginTop: 8, marginLeft: 6 }}>
           Drag to orbit · pinch or double-tap to zoom · two fingers to pan · tap a part
         </Text>
       </View>
-      <View style={[styles.overlayBottom, { margin: spacing.md, padding: spacing.md, borderRadius: radii.lg, backgroundColor: "rgba(255,255,255,0.92)" }]}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Text style={{ fontWeight: "700", color: colors.text }}>Explode</Text>
-          <Text style={{ color: colors.textSecondary }}>{Math.round(explode * 100)}%</Text>
+      <View style={[styles.overlayBottom, { margin: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, borderRadius: radii.xl, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassBorder, ...shadows.md }]}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" }}>
+          <Text style={{ fontWeight: "700", color: colors.textSecondary, fontSize: typography.fontSize.sm }}>Explode</Text>
+          <Text style={{ color: colors.text, fontWeight: "300", fontSize: 30, lineHeight: 34, fontVariant: ["tabular-nums"] }}>{Math.round(explode * 100)}<Text style={{ fontSize: 13, fontWeight: "600", color: colors.textSecondary }}> %</Text></Text>
         </View>
-        <Slider value={explode} onChange={setExplode} color={colors.accent} trackColor={colors.neutral[200]} />
+        <Slider value={explode} onChange={setExplode} color={colors.primary[500]} trackColor={colors.peach[200]} />
         {model.parts.some((p) => p.tilt) && (
           <>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: spacing.sm }}>
-              <Text style={{ fontWeight: "700", color: colors.text }}>Louvres</Text>
-              <Text style={{ color: colors.textSecondary }}>{tilt < 0.05 ? "Open" : tilt > 0.95 ? "Closed" : `${Math.round(tilt * MAX_TILT)}°`}</Text>
+              <Text style={{ fontWeight: "700", color: colors.textSecondary, fontSize: typography.fontSize.sm }}>Louvres</Text>
+              <Text style={{ color: colors.text, fontWeight: "600" }}>{tilt < 0.05 ? "Open" : tilt > 0.95 ? "Closed" : `${Math.round(tilt * MAX_TILT)}°`}</Text>
             </View>
-            <Slider value={tilt} onChange={setTilt} color={colors.info.DEFAULT} trackColor={colors.neutral[200]} />
+            <Slider value={tilt} onChange={setTilt} color={colors.amber[500]} trackColor={colors.peach[200]} />
           </>
         )}
       </View>
@@ -266,7 +275,7 @@ export default function ModelScreen({ route }: Props) {
             <TouchableOpacity
               key={p.id}
               onPress={() => setSelectedId(p.id === selectedId ? null : p.id)}
-              style={[styles.row, { backgroundColor: p.id === selectedId ? colors.info.light : colors.surface, borderColor: colors.border }]}
+              style={[styles.row, { backgroundColor: p.id === selectedId ? colors.primary[100] : colors.glass, borderColor: p.id === selectedId ? colors.primary[300] : colors.glassBorder }]}
             >
               <View style={[styles.swatch, { backgroundColor: colorFor(p.material) }]} />
               <Text style={{ flex: 1, color: colors.text, fontWeight: "600" }}>{p.name}</Text>
@@ -298,7 +307,7 @@ export default function ModelScreen({ route }: Props) {
       )}
       <TouchableOpacity
         onPress={resetSizes}
-        style={{ alignSelf: "flex-start", marginTop: spacing.md, paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}
+        style={{ alignSelf: "flex-start", marginTop: spacing.md, paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: radii.full, borderWidth: 1, borderColor: colors.glassBorder, backgroundColor: colors.glassStrong }}
       >
         <Text style={{ fontWeight: "700", color: colors.text }}>Reset all sizes</Text>
       </TouchableOpacity>
@@ -307,8 +316,12 @@ export default function ModelScreen({ route }: Props) {
 
   const stepsTab = step && (
     <>
-      <Text style={{ color: colors.textSecondary, fontWeight: "600" }}>Step {step.n} of {steps.length}</Text>
-      <Text style={{ fontSize: typography.fontSize.xl, fontWeight: "800", color: colors.text, marginVertical: spacing.xs }}>{step.title}</Text>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
+        <Text style={{ color: colors.textSecondary, fontWeight: "600" }}>Step {step.n} of {steps.length}</Text>
+        <Text style={{ color: colors.text, fontWeight: "300", fontSize: 30, lineHeight: 34, fontVariant: ["tabular-nums"] }}>{Math.round((step.n / steps.length) * 100)}<Text style={{ fontSize: 13, fontWeight: "600", color: colors.textSecondary }}> %</Text></Text>
+      </View>
+      <HatchedProgress value={step.n / steps.length} height={12} style={{ marginTop: 6, marginBottom: 4 }} />
+      <Text style={{ fontSize: typography.fontSize.xl, fontWeight: "800", fontStyle: "italic", color: colors.text, marginVertical: spacing.xs }}>{step.title}</Text>
       <View style={{ flexDirection: "row", marginVertical: spacing.sm }}>
         <NavButton label="‹ Previous" disabled={stepIdx === 0} onPress={() => setStepIdx(stepIdx - 1)} />
         <View style={{ width: spacing.sm }} />
@@ -346,8 +359,8 @@ export default function ModelScreen({ route }: Props) {
         <Text style={styles.li}>{step.tools.join(" · ")}</Text>
       </Section>
       {step.tip && (
-        <View style={{ backgroundColor: colors.warning.light, padding: spacing.md, borderRadius: radii.md, marginTop: spacing.sm }}>
-          <Text style={{ color: colors.text }}><Text style={{ fontWeight: "700" }}>Tip  </Text>{step.tip}</Text>
+        <View style={{ backgroundColor: colors.peach[100], padding: spacing.md, borderRadius: radii.lg, marginTop: spacing.sm, borderWidth: 1, borderColor: colors.peach[200] }}>
+          <Text style={{ color: colors.text, lineHeight: 20 }}><Text style={{ fontWeight: "800", color: colors.primary[700] }}>Tip  </Text>{step.tip}</Text>
         </View>
       )}
     </>
@@ -357,7 +370,7 @@ export default function ModelScreen({ route }: Props) {
   const cutTab = (
     <>
       {cut.map((c) => (
-        <View key={c.id} style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+        <View key={c.id} style={[styles.row, { borderColor: colors.glassBorder, backgroundColor: colors.glass }]}>
           <Text style={{ width: 34, fontWeight: "800", color: colors.accent }}>{c.qty}×</Text>
           <View style={{ flex: 1 }}>
             <Text style={{ color: colors.text, fontWeight: "600" }}>{c.name}</Text>
@@ -371,26 +384,27 @@ export default function ModelScreen({ route }: Props) {
   );
 
   const panel = (
-    <View style={[wide ? { flex: 0.32, borderLeftWidth: 1 } : { flex: 1, borderTopWidth: 1 }, { borderColor: colors.border, backgroundColor: colors.background }]}>
-      <View style={{ padding: spacing.md, paddingBottom: spacing.sm }}>
-        <Text style={{ fontSize: typography.fontSize["2xl"], fontWeight: "800", color: colors.text }}>{template.name}</Text>
-        <Text style={{ color: colors.textSecondary }}>
+    <View style={[wide ? { flex: 0.34 } : { flex: 1 }, { margin: spacing.md, borderRadius: radii.xl, overflow: "hidden", backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassBorder, ...shadows.card }]}>
+      <View style={{ padding: spacing.lg, paddingBottom: spacing.sm }}>
+        <Heading light="Build plan ·" bold={template.name} size={typography.fontSize["2xl"]} />
+        <Text style={{ color: colors.textSecondary, marginTop: 4 }}>
           {model.overall.width} W × {model.overall.height} H × {model.overall.depth} D mm · {model.parts.length} parts
         </Text>
         {error && tab !== "sizes" && (
-          <TouchableOpacity onPress={() => setTab(errorKey === "_" ? "parts" : "sizes")} style={{ marginTop: spacing.sm, padding: spacing.sm, borderRadius: radii.md, backgroundColor: colors.error.light }}>
+          <TouchableOpacity onPress={() => setTab(errorKey === "_" ? "parts" : "sizes")} style={{ marginTop: spacing.sm, padding: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radii.lg, backgroundColor: colors.error.light }}>
             <Text style={{ color: colors.error.DEFAULT, fontWeight: "600" }}>{error} · showing the last model that worked</Text>
           </TouchableOpacity>
         )}
-        <View style={{ flexDirection: "row", marginTop: spacing.md, backgroundColor: colors.neutral[100], borderRadius: radii.md, padding: 4 }}>
-          {([["parts", "Parts"], ["sizes", "Sizes"], ["steps", "Steps"], ["cut", "Cut list"]] as [PanelTab, string][]).map(([id, label]) => (
-            <TouchableOpacity key={id} onPress={() => { setTab(id); if (id === "steps") setSelectedId(null); }} style={{ flex: 1, paddingVertical: 10, borderRadius: radii.sm, alignItems: "center", backgroundColor: tab === id ? colors.surface : "transparent" }}>
-              <Text style={{ fontWeight: tab === id ? "800" : "600", color: tab === id ? colors.accent : colors.textSecondary }}>{label}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <PillTabs
+          stretch
+          size="sm"
+          style={{ marginTop: spacing.md }}
+          tabs={[{ id: "parts", label: "Parts" }, { id: "sizes", label: "Sizes" }, { id: "steps", label: "Steps" }, { id: "cut", label: "Cut list" }] as { id: PanelTab; label: string }[]}
+          value={tab}
+          onChange={(id) => { setTab(id); if (id === "steps") setSelectedId(null); }}
+        />
       </View>
-      <ScrollView contentContainerStyle={{ padding: spacing.md, paddingTop: spacing.xs }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.xs }} keyboardShouldPersistTaps="handled">
         {tab === "parts" && partsTab}
         {tab === "sizes" && sizesTab}
         {tab === "steps" && stepsTab}
@@ -400,7 +414,8 @@ export default function ModelScreen({ route }: Props) {
   );
 
   return (
-    <View style={[styles.fill, { flexDirection: wide ? "row" : "column", backgroundColor: colors.background }]}>
+    <View style={[styles.fill, { flexDirection: wide ? "row" : "column", backgroundColor: colors.background, paddingTop: StatusBar.currentHeight ?? 0 }]}>
+      <Gradient colors={gradients.backdrop} locations={[0, 0.55, 0.85, 1]} style={StyleSheet.absoluteFill} />
       {viewport}
       {panel}
     </View>
@@ -430,14 +445,14 @@ function groupParts(parts: PartInstance[]): [string, PartInstance[]][] {
 }
 
 function PartDetail({ part, model, onZoom, framed }: { part: PartInstance; model: AssemblyModel; onZoom: (target: string) => void; framed: string | null }) {
-  const { colors, spacing, radii, typography } = useTheme();
+  const { colors, spacing, radii, typography, shadows } = useTheme();
   const joints = model.joints.filter((j) => j.parts.includes(part.id));
   // tenons, horns and mortises get their own close-up buttons (pin holes are too many to list)
   const jointFeatures = part.features.map((f, i) => ({ f, i })).filter(({ f }) => f.type === "tenon" || f.type === "horn" || f.type === "mortise").slice(0, 6);
   return (
-    <View style={{ backgroundColor: colors.surface, borderRadius: radii.lg, padding: spacing.md, marginBottom: spacing.md, borderWidth: 2, borderColor: "#1565C0" }}>
+    <View style={{ backgroundColor: colors.glassStrong, borderRadius: radii.lg, padding: spacing.md, marginBottom: spacing.md, borderWidth: 1.5, borderColor: colors.primary[300], ...shadows.card }}>
       <Text style={{ fontSize: typography.fontSize.xl, fontWeight: "800", color: colors.text }}>{part.name}</Text>
-      <Text style={{ fontSize: typography.fontSize["2xl"], fontWeight: "700", color: "#1565C0", marginVertical: 4, fontVariant: ["tabular-nums"] }}>
+      <Text style={{ fontSize: typography.fontSize["2xl"], fontWeight: "300", color: colors.primary[600], marginVertical: 4, fontVariant: ["tabular-nums"] }}>
         {dims(part.size)} <Text style={{ fontSize: typography.fontSize.sm, color: colors.textSecondary }}>mm</Text>
       </Text>
       <Text style={{ color: colors.textSecondary }}>L × W × T · {part.material} · {part.category}</Text>
@@ -460,7 +475,7 @@ function PartDetail({ part, model, onZoom, framed }: { part: PartInstance; model
       <TouchableOpacity
         onPress={() => onZoom(part.id)}
         accessibilityLabel={`Zoom to ${part.name}`}
-        style={{ marginTop: spacing.md, paddingVertical: 14, borderRadius: radii.md, alignItems: "center", backgroundColor: framed === part.id ? "#0D47A1" : "#1565C0" }}
+        style={{ marginTop: spacing.md, paddingVertical: 14, borderRadius: radii.full, alignItems: "center", backgroundColor: framed === part.id ? colors.primary[700] : colors.primary[500], ...shadows.button }}
       >
         <Text style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>{framed === part.id ? "⌖ Zoomed to part" : "⌖ Zoom to part"}</Text>
       </TouchableOpacity>
@@ -473,9 +488,9 @@ function PartDetail({ part, model, onZoom, framed }: { part: PartInstance; model
               <TouchableOpacity
                 key={t}
                 onPress={() => onZoom(t)}
-                style={{ paddingVertical: 12, paddingHorizontal: 14, borderRadius: radii.md, borderWidth: 1.5, borderColor: "#1565C0", backgroundColor: on ? "#E3F0FD" : colors.surface }}
+                style={{ paddingVertical: 12, paddingHorizontal: 14, borderRadius: radii.full, borderWidth: 1.5, borderColor: on ? colors.primary[400] : colors.peach[200], backgroundColor: on ? colors.primary[100] : colors.glassStrong }}
               >
-                <Text style={{ color: "#1565C0", fontWeight: "700" }}>⌖ {featureLabel(f, jointFeatures.map((x) => x.f), i)}</Text>
+                <Text style={{ color: colors.primary[700], fontWeight: "700" }}>⌖ {featureLabel(f, jointFeatures.map((x) => x.f), i)}</Text>
               </TouchableOpacity>
             );
           })}
@@ -486,7 +501,7 @@ function PartDetail({ part, model, onZoom, framed }: { part: PartInstance; model
 }
 
 function ZoomButton({ label, onPress, small, accessibilityLabel }: { label: string; onPress: () => void; small?: boolean; accessibilityLabel: string }) {
-  const { colors, radii } = useTheme();
+  const { colors, radii, shadows } = useTheme();
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -494,12 +509,12 @@ function ZoomButton({ label, onPress, small, accessibilityLabel }: { label: stri
       accessibilityLabel={accessibilityLabel}
       hitSlop={6}
       style={{
-        width: 60, height: 60, marginBottom: 10, borderRadius: radii.lg, alignItems: "center", justifyContent: "center",
-        backgroundColor: "rgba(255,255,255,0.95)", borderWidth: 1, borderColor: colors.border,
-        shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 3,
+        width: 56, height: 56, marginBottom: 10, borderRadius: 28, alignItems: "center", justifyContent: "center",
+        backgroundColor: colors.glassStrong, borderWidth: 1, borderColor: colors.glassBorder,
+        ...shadows.md,
       }}
     >
-      <Text style={{ fontSize: small ? 17 : 30, fontWeight: "800", color: colors.text, lineHeight: small ? 22 : 34 }}>{label}</Text>
+      <Text style={{ fontSize: small ? 16 : 28, fontWeight: small ? "700" : "400", color: colors.text, lineHeight: small ? 20 : 32 }}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -515,17 +530,19 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function NavButton({ label, onPress, disabled, primary }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean }) {
-  const { colors, radii } = useTheme();
+  const { colors, radii, shadows, gradients } = useTheme();
   return (
     <TouchableOpacity
       disabled={disabled}
       onPress={onPress}
       style={{
-        flex: 1, paddingVertical: 14, alignItems: "center", borderRadius: radii.md,
-        backgroundColor: primary ? colors.accent : colors.surface, borderWidth: 1,
-        borderColor: primary ? colors.accent : colors.border, opacity: disabled ? 0.4 : 1,
+        flex: 1, paddingVertical: 14, alignItems: "center", borderRadius: radii.full, overflow: "hidden",
+        backgroundColor: primary ? "transparent" : colors.glassStrong, borderWidth: primary ? 0 : 1,
+        borderColor: colors.glassBorder, opacity: disabled ? 0.4 : 1,
+        ...(primary && !disabled ? shadows.button : shadows.sm),
       }}
     >
+      {primary && <Gradient colors={gradients.accent} direction="horizontal" style={StyleSheet.absoluteFill} />}
       <Text style={{ fontWeight: "700", color: primary ? "#fff" : colors.text, fontSize: 16 }}>{label}</Text>
     </TouchableOpacity>
   );
@@ -535,10 +552,10 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   overlayTop: { position: "absolute", top: 0, left: 0, right: 0 },
   zoomCol: { position: "absolute", alignItems: "center" },
-  zoomBadge: { backgroundColor: "rgba(255,255,255,0.9)", paddingHorizontal: 8, paddingVertical: 4, minWidth: 60, alignItems: "center" },
-  overlayBottom: { position: "absolute", bottom: 0, left: 0, right: 0, maxWidth: 520 },
-  groupTitle: { fontSize: 12, fontWeight: "700", letterSpacing: 1.2, textTransform: "uppercase", color: "#918A7E", marginBottom: 6 },
-  row: { flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, marginBottom: 6 },
-  swatch: { width: 14, height: 14, borderRadius: 3, marginRight: 10, borderWidth: 1, borderColor: "rgba(0,0,0,0.2)" },
-  li: { color: "#231E18", marginBottom: 3, lineHeight: 20 },
+  zoomBadge: { backgroundColor: "rgba(255,255,255,0.9)", paddingHorizontal: 10, paddingVertical: 5, minWidth: 56, alignItems: "center" },
+  overlayBottom: { position: "absolute", bottom: 0, left: 0, right: 0, maxWidth: 480 },
+  groupTitle: { fontSize: 12, fontWeight: "700", letterSpacing: 1.4, textTransform: "uppercase", color: "#6E665E", marginBottom: 8, marginTop: 4 },
+  row: { flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, marginBottom: 6 },
+  swatch: { width: 14, height: 14, borderRadius: 7, marginRight: 10, borderWidth: 1, borderColor: "rgba(0,0,0,0.2)" },
+  li: { color: "#1E1A17", marginBottom: 3, lineHeight: 20 },
 });

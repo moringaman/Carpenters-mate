@@ -321,7 +321,7 @@ export const AssemblyViewer = forwardRef<ViewerHandle, Props>(function AssemblyV
   return (
     <View ref={viewRef} style={StyleSheet.absoluteFill} onLayout={onLayout} {...responder.panHandlers}>
       <Canvas camera={{ fov: FOV, near: 0.005, far: 100, position: [0, 0, size * 2] }} style={{ flex: 1 }}>
-        <color attach="background" args={["#F3F0EB"]} />
+        <color attach="background" args={["#F7F4F0"]} />
         <ambientLight intensity={0.75} />
         <directionalLight position={[2, 4, 3]} intensity={1.6} />
         <directionalLight position={[-3, 2, -2]} intensity={0.5} />
@@ -394,7 +394,7 @@ function Floor({ y, size }: { y: number; size: number }) {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, y - 0.001, 0]}>
       <planeGeometry args={[size * 6, size * 6]} />
-      <meshStandardMaterial color="#E6E0D6" />
+      <meshStandardMaterial color="#FAF1E8" />
     </mesh>
   );
 }
