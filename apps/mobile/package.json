@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@carpenters-mate/geometry-engine": "workspace:*",
+    "@carpenters-mate/pricing-engine": "workspace:*",
     "@carpenters-mate/shared-types": "workspace:*",
     "@react-native-async-storage/async-storage": "^3.1.1",
     "@react-navigation/native": "^7.2.2",

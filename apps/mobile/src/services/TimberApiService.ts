@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import type { StockItem } from '@carpenters-mate/shared-types';
 
 // Dev: the API on this machine (see apps/api/.env PORT). The Android emulator
 // reaches the host through 10.0.2.2; iOS simulator and web use localhost.
@@ -11,6 +12,15 @@ const API_BASE_URL = `${API_ROOT.replace(/\/$/, '')}/timber`;
 
 // The API rejects requests without the x-api-key header (apps/api/.env API_KEY).
 const API_KEY = process.env.EXPO_PUBLIC_API_KEY;
+
+interface StockRow extends TimberProduct {
+  kind: string | null;
+  thicknessMm: number | null;
+  widthMm: number | null;
+  lengthMm: number | null;
+  source?: string;
+  fetchedAt?: string | null;
+}
 
 export interface TimberProduct {
   id: number;
@@ -78,6 +88,31 @@ class TimberApiService {
       console.warn('Timber API unavailable, using offline mode');
       return [];
     }
+  }
+
+  /**
+   * Buyable stock (PAR lengths / sheets with sizes) for one material. Rows
+   * without sizes (old "From" prices, sample seed data) are left out.
+   * Throws when the API can't be reached, so the UI can say so.
+   */
+  async getStock(category: string): Promise<StockItem[]> {
+    const result = await this.fetchWithCache<{ success: boolean; data: StockRow[] }>(`${API_BASE_URL}/${category}`);
+    return (result.data || [])
+      .filter((r) => r.kind && r.lengthMm && r.widthMm && r.thicknessMm)
+      .map((r) => ({
+        id: r.quickCode ?? String(r.id),
+        category: r.category,
+        kind: r.kind as StockItem['kind'],
+        name: r.type,
+        nominal: r.size,
+        thicknessMm: Number(r.thicknessMm),
+        widthMm: Number(r.widthMm),
+        lengthMm: Number(r.lengthMm),
+        price: Number(r.price),
+        source: r.source ?? 'stub',
+        sourceUrl: r.productUrl,
+        fetchedAt: r.fetchedAt ?? null,
+      }));
   }
 
   async getAllTimber(): Promise<TimberProduct[]> {

@@ -8,11 +8,27 @@
     "baseUrl": ".",
     "noImplicitAny": false,
     "paths": {
-      "@carpenters-mate/shared-types": ["../../packages/shared-types/src/index.ts"],
-      "@carpenters-mate/shared-types/*": ["../../packages/shared-types/src/*"],
-      "@carpenters-mate/geometry-engine": ["../../packages/geometry-engine/src/index.ts"],
-      "@carpenters-mate/geometry-engine/*": ["../../packages/geometry-engine/src/*"]
+      "@carpenters-mate/shared-types": [
+        "../../packages/shared-types/src/index.ts"
+      ],
+      "@carpenters-mate/shared-types/*": [
+        "../../packages/shared-types/src/*"
+      ],
+      "@carpenters-mate/geometry-engine": [
+        "../../packages/geometry-engine/src/index.ts"
+      ],
+      "@carpenters-mate/geometry-engine/*": [
+        "../../packages/geometry-engine/src/*"
+      ],
+      "@carpenters-mate/pricing-engine": [
+        "../../packages/pricing-engine/src/index.ts"
+      ],
+      "@carpenters-mate/pricing-engine/*": [
+        "../../packages/pricing-engine/src/*"
+      ]
     }
   },
-  "include": ["src"]
+  "include": [
+    "src"
+  ]
 }
