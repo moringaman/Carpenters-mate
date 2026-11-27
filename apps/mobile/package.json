@@ -3,11 +3,12 @@
   "version": "1.0.0",
   "main": "index.ts",
   "scripts": {
-    "start": "expo start",
-    "android": "expo run:android",
-    "ios": "expo run:ios",
-    "web": "expo start --web",
-    "dev": "expo start"
+    "start": "node scripts/start.js start",
+    "dev": "node scripts/start.js start",
+    "android": "node scripts/start.js run:android",
+    "ios": "node scripts/start.js run:ios",
+    "web": "node scripts/start.js start --web",
+    "type-check": "tsc --noEmit"
   },
   "dependencies": {
     "@carpenters-mate/geometry-engine": "workspace:*",
