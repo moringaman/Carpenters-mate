@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 import { StyleSheet, View, ViewStyle, StyleProp } from 'react-native';
 import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 
@@ -16,9 +16,11 @@ interface GradientProps {
 export function Gradient({ colors, direction = 'vertical', locations, style, children }: GradientProps) {
   const id = `g${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const end = direction === 'vertical' ? { x2: '0', y2: '1' } : direction === 'horizontal' ? { x2: '1', y2: '0' } : { x2: '1', y2: '1' };
+  // Size the SVG from layout: a percentage-sized Svg does not always follow its parent when it resizes.
+  const [size, setSize] = useState({ w: 0, h: 0 });
   return (
-    <View style={[{ overflow: 'hidden' }, style]}>
-      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
+    <View style={[{ overflow: 'hidden' }, style]} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      {size.w > 0 && <Svg style={StyleSheet.absoluteFill} width={size.w} height={size.h}>
         <Defs>
           <LinearGradient id={id} x1="0" y1="0" {...end}>
             {colors.map((c, i) => (
@@ -26,8 +28,8 @@ export function Gradient({ colors, direction = 'vertical', locations, style, chi
             ))}
           </LinearGradient>
         </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
-      </Svg>
+        <Rect x="0" y="0" width={size.w} height={size.h} fill={`url(#${id})`} />
+      </Svg>}
       {children}
     </View>
   );
