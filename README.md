@@ -99,7 +99,26 @@ pnpm db:seed    # load the stub timber price list (safe to run again)
 pnpm db:down    # stop it; the data stays in the volume
 ```
 
-TypeORM creates the tables when the API starts. Set `CM_DB_PORT` to use another host port, and change `DATABASE_URL` to match.
+TypeORM creates the tables when the API starts.
+
+### Timber prices
+
+The Cost tab prices a design from real supplier stock:
+
+```bash
+pnpm prices:refresh   # fetch current Savoy Timber prices into the database (a minute or two)
+```
+
+It reads the MDF, plywood, redwood PAR and whitewood PAR category pages, then each product page, because the category pages only show a "From" price for the smallest piece. Each product page lists every length (PAR) or sheet size with its own price, plus the finished (planed) size. Requests go one at a time with a pause between, and only to pages `robots.txt` allows. The API runs the same job every night at 1am.
+
+How the estimate works (`packages/pricing-engine`):
+
+- **Solid parts** in the chosen species: the smallest finished PAR section at least as big as the part, either way round. Parts are packed into stock lengths, first-fit decreasing, allowing 3 mm saw kerf and 25 mm end trim per length, and each length bought is the cheapest one the cuts fit in.
+- **Sheet parts** in the chosen sheet material: parts are nested onto sheets (shelf packing, rotation allowed, 5 mm edge trim), using whichever sheet size works out cheapest.
+- **Glass and hardware** are listed but not priced.
+- Every line shows what to buy, unit price, line total, source and fetch date. Anything without a match (oak, sapele and accoya aren't sold as PAR by Savoy, or a section bigger than any stock) is shown as not priced with a note, never guessed.
+
+`pnpm db:seed` loads sample prices marked `stub`. They have no sizes, so the estimate ignores them, and a refresh marks them unavailable. Set `CM_DB_PORT` to use another host port, and change `DATABASE_URL` to match.
 
 Check the API and database with `curl localhost:3003/health`.
 
@@ -113,6 +132,7 @@ Run these from the repository root.
 | `pnpm dev:api` | Builds the shared packages, then runs the API only, restarting on change, on port 3003 (or `PORT`) |
 | `pnpm dev:mobile` | Expo dev server (Metro) only |
 | `pnpm db:up` / `db:down` / `db:seed` | Start, stop and seed the local Postgres (see [Database](#database)) |
+| `pnpm prices:refresh` | Fetch current timber and sheet prices from Savoy Timber (see [Timber prices](#timber-prices)) |
 | `pnpm emulator:tablet` | Boots the `Pixel_Tablet` Android emulator |
 | `pnpm android` | Builds the Android dev app, installs it on the running emulator or device, and starts Metro |
 | `pnpm web` | Runs the app in a browser (mouse wheel zooms the 3D view) |
