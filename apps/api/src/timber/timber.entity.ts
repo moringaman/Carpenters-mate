@@ -38,6 +38,11 @@ export class Timber {
     type: 'decimal',
     precision: 10,
     scale: 2,
+    // Postgres returns DECIMAL as a string; the API's contract is a number.
+    transformer: {
+      to: (value: number) => value,
+      from: (value: string | null) => (value === null ? null : parseFloat(value)),
+    },
   })
   price: number;
 

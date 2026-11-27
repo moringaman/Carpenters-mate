@@ -16,7 +16,8 @@ import type { Template } from "@carpenters-mate/geometry-engine";
 /** Template ids whose engine template can build a 3D assembly model. */
 const MODEL_TEMPLATES = new Set<string>(([new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor()] as Template[]).filter((t) => typeof t.model === "function").map((t) => t.id));
 import { useTheme } from "../theme";
-import { Card, SectionHeader, EmptyState, LoadingState } from "../components/ui";
+import { Card, SectionHeader, EmptyState } from "../components/ui";
+import TimberPriceCard from "../components/TimberPriceCard";
 
 type Tab = "cut-list" | "glass" | "weights" | "cost";
 
@@ -395,11 +396,7 @@ export default function ResultScreen({ navigation, route }: Props) {
         )}
 
         {activeTab === "cost" && (
-          <>
-            <LoadingState variant="skeleton-card" />
-            <LoadingState variant="skeleton-card" />
-            <LoadingState variant="skeleton-card" />
-          </>
+          <TimberPriceCard cutList={cutList} woodSpecies={selects?.woodSpecies || "pine"} />
         )}
       </ScrollView>
     </SafeAreaView>
