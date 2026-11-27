@@ -96,9 +96,9 @@ export default function HomeScreen({ navigation }: Props) {
                     <Text style={styles.cardDesc}>{blurb} · orbit, explode, tap parts for sizes</Text>
                   </View>
                   <View style={styles.chip3d}><Text style={styles.chip3dText}>3D</Text></View>
-                  <Gradient colors={gradients.accent} direction="diagonal" style={styles.arrowBtn}>
-                    <Text style={styles.arrowText}>→</Text>
-                  </Gradient>
+                  <View style={styles.arrowBtn}>
+                    <Text style={styles.arrowText}>↗</Text>
+                  </View>
                 </TouchableOpacity>
               ))}
             </View>
@@ -165,12 +165,12 @@ const styles = StyleSheet.create({
   cardIcon: { width: 60, height: 60, borderRadius: 30, justifyContent: "center", alignItems: "center", marginRight: 16 },
   cardIconText: { fontSize: 28 },
   cardContent: { flex: 1 },
-  cardTitle: { fontSize: 18, fontWeight: "800", color: colors.text, marginBottom: 3, letterSpacing: -0.2 },
+  cardTitle: { fontSize: 18, fontWeight: "600", color: colors.text, marginBottom: 3, letterSpacing: -0.2 },
   cardDesc: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
   chip3d: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full, backgroundColor: colors.peach[200], marginHorizontal: 12 },
   chip3dText: { fontSize: 12, fontWeight: "800", color: colors.primary[700] },
-  arrowBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  arrowText: { color: "#fff", fontSize: 20, fontWeight: "700" },
+  arrowBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, ...shadows.sm },
+  arrowText: { color: colors.text, fontSize: 18, fontWeight: "600" },
   grid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -7 },
   gridCard: { minHeight: 180 },
   gridTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 },
