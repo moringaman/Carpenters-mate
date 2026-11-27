@@ -1,9 +1,18 @@
+import './src/load-env';
 import { DataSource } from 'typeorm';
 import { Timber, TimberCategory } from './src/timber/timber.entity';
 
+// Seeds the database in DATABASE_URL (see apps/api/.env) with a stub price
+// list, so the app has prices before the scraper has run. Safe to re-run:
+// products already present (same quickCode) are left alone.
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL is not set (copy apps/api/.env.example to apps/api/.env)');
+  process.exit(1);
+}
+
 const dataSource = new DataSource({
-  type: 'sqlite',
-  database: 'timber.db',
+  type: 'postgres',
+  url: process.env.DATABASE_URL,
   entities: [Timber],
   synchronize: true,
 });
@@ -63,7 +72,9 @@ async function seed() {
 
   const timberRepo = dataSource.getRepository(Timber);
 
+  let added = 0;
   for (const item of stubbedData) {
+    if (await timberRepo.existsBy({ quickCode: item.quickCode })) continue;
     const timber = new Timber();
     timber.category = item.category;
     timber.type = item.type;
@@ -74,10 +85,14 @@ async function seed() {
     timber.productUrl = '';
     timber.isAvailable = true;
     await timberRepo.save(timber);
+    added++;
   }
 
-  console.log(`Seeded ${stubbedData.length} timber products`);
+  console.log(`Seeded ${added} timber products (${stubbedData.length - added} already present)`);
   await dataSource.destroy();
 }
 
-seed();
+seed().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

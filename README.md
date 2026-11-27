@@ -59,7 +59,7 @@ The geometry engine has no UI or 3D code, so it runs the same way in the app, th
 
 - Node.js 20 or newer
 - pnpm 10 (`corepack enable` picks up the version pinned in `package.json`)
-- PostgreSQL, only if you run the API
+- Docker, only if you run the API (it runs Postgres for you; see [Database](#database))
 - Android Studio with the Android SDK and emulator, for the tablet preview (or a real Android tablet with USB debugging)
 
 ### Install
@@ -70,18 +70,38 @@ pnpm install
 
 ### Environment
 
-Only the API needs environment variables. Copy the example and fill it in:
+Copy the examples and set the same API key in both:
 
 ```bash
 cp apps/api/.env.example apps/api/.env
+cp apps/mobile/.env.example apps/mobile/.env
 ```
 
-| Variable | Purpose |
-| :--- | :--- |
-| `DATABASE_URL` | Postgres connection string |
-| `API_KEY` | Key the app sends to the API (`/health` is open) |
-| `SENTRY_DSN` | Optional error reporting |
-| `NODE_ENV` | `development` or `production` |
+The API loads `apps/api/.env` itself when it starts (variables already set in your shell win).
+
+| Variable | Where | Purpose |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | API | Postgres connection string. The example matches the Docker database below |
+| `PORT` | API | Port the API listens on. Defaults to 3003, because 3000 to 3002 are often taken |
+| `API_KEY` | API | Key every request must send in `x-api-key` (`/health` is open) |
+| `SENTRY_DSN` | API | Optional error reporting |
+| `NODE_ENV` | API | `development` or `production` |
+| `EXPO_PUBLIC_API_KEY` | App | Same value as the API's `API_KEY`, or prices won't load |
+| `EXPO_PUBLIC_API_URL` | App | Optional. Overrides the API address, for example your LAN IP for a real tablet |
+
+### Database
+
+The API needs Postgres. `docker-compose.yml` runs Postgres 16 on host port **5437** (5432 is often taken by other projects), with data kept in a named volume.
+
+```bash
+pnpm db:up      # start Postgres and wait until it's ready
+pnpm db:seed    # load the stub timber price list (safe to run again)
+pnpm db:down    # stop it; the data stays in the volume
+```
+
+TypeORM creates the tables when the API starts. Set `CM_DB_PORT` to use another host port, and change `DATABASE_URL` to match.
+
+Check the API and database with `curl localhost:3003/health`.
 
 ## Scripts
 
@@ -89,16 +109,17 @@ Run these from the repository root.
 
 | Command | What it does |
 | :--- | :--- |
-| `pnpm dev` | Starts the API (watch mode) and the Expo dev server together |
-| `pnpm dev:api` | API only, restarts on change, on port 3000 (or `PORT`) |
+| `pnpm dev` | Builds the shared packages, then starts the API (watch mode) and the Expo dev server together |
+| `pnpm dev:api` | Builds the shared packages, then runs the API only, restarting on change, on port 3003 (or `PORT`) |
 | `pnpm dev:mobile` | Expo dev server (Metro) only |
+| `pnpm db:up` / `db:down` / `db:seed` | Start, stop and seed the local Postgres (see [Database](#database)) |
 | `pnpm emulator:tablet` | Boots the `Pixel_Tablet` Android emulator |
 | `pnpm android` | Builds the Android dev app, installs it on the running emulator or device, and starts Metro |
 | `pnpm web` | Runs the app in a browser (mouse wheel zooms the 3D view) |
 | `pnpm test` | Runs every package's Jest tests |
 | `pnpm type-check` | TypeScript check across the workspace |
 | `pnpm lint` | Lints every package |
-| `pnpm build` | Builds packages that have a build step (the API) |
+| `pnpm build` | Builds every package: the shared packages to `dist/` and the API |
 
 Inside a package you can use its own scripts, for example:
 
@@ -107,6 +128,19 @@ pnpm --filter @carpenters-mate/geometry-engine test       # engine tests only
 pnpm --filter @carpenters-mate/api start:prod              # run the built API
 pnpm --filter @carpenters-mate/api test:e2e                # API end-to-end tests
 ```
+
+### Metro port
+
+Metro normally uses port 8081. The mobile scripts (`dev:mobile`, `android`, `web` and `pnpm dev`) pick the first free port from 8081 upward and print it, for example `Metro port: 8082 (8081 is busy)`. To use a set port, pass it yourself (`pnpm dev:mobile -- --port 8090`) or set `RCT_METRO_PORT`.
+
+### How the shared packages are consumed
+
+`shared-types`, `geometry-engine` and `pricing-engine` are written in TypeScript and used in two ways:
+
+- **Node (the API, in dev and production)** loads compiled CommonJS from each package's `dist/`. `pnpm build` makes it, and `pnpm dev` / `pnpm dev:api` build it first. After changing `shared-types` while the API is running, run `pnpm build` so the API picks up the change.
+- **The app (Metro), TypeScript and Jest** read the `.ts` sources directly (the `react-native`, `browser` and `types` export conditions, plus path mappings in the Jest and tsconfig files), so they never need a build.
+
+Don't commit compiled `.js` or `.d.ts` files next to the sources; `.gitignore` blocks them.
 
 ## Running on a tablet emulator
 
@@ -140,12 +174,14 @@ The app is designed for landscape tablets first. To preview it:
 Notes:
 
 - **Use a dev build, not Expo Go.** The app uses native modules (expo-gl), and recent Expo Go releases don't run SDK 54. `pnpm android` makes the dev build. The Android package id is `com.webnostix.TimberScale`.
-- **Port already in use:** if 8081 is taken, run `pnpm dev:mobile -- --port 8082`.
-- **Edits not reloading:** if Metro doesn't notice code changes on Linux, the file-watch limit is probably used up. Raise it, then restart Metro:
+- **Port already in use:** handled for you; see [Metro port](#metro-port).
+- **`ENOSPC: System limit for number of file watchers reached`, or edits not reloading:** on Linux, Metro watches the whole monorepo and editors such as VS Code use the same file-watch limit. Raise the limit, then restart Metro:
 
   ```bash
-  echo fs.inotify.max_user_watches=524288 | sudo tee -a /etc/sysctl.conf && sudo sysctl -p
+  echo fs.inotify.max_user_watches=524288 | sudo tee /etc/sysctl.d/60-inotify.conf && sudo sysctl --system
   ```
+
+- **`SDK location not found`:** the scripts fall back to `~/Android/Sdk` when `ANDROID_HOME` isn't set. If your SDK is elsewhere, export `ANDROID_HOME`.
 
 - **Screenshots:**
 
@@ -153,7 +189,7 @@ Notes:
   adb exec-out screencap -p > docs/previews/my-screen.png
   ```
 
-- **Talking to the API from the emulator:** the emulator reaches your computer at `10.0.2.2`, not `localhost`. Update `API_BASE_URL` in `apps/mobile/src/services/TimberApiService.ts` if prices don't load.
+- **Talking to the API from the emulator:** in dev the app calls `http://10.0.2.2:3003` on Android (the emulator's address for your computer) and `http://localhost:3003` elsewhere. For a real tablet, set `EXPO_PUBLIC_API_URL` to your computer's LAN IP. If prices don't load, check `EXPO_PUBLIC_API_KEY` matches the API's `API_KEY`.
 
 ## Adding a design
 
