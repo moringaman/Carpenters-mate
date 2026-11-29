@@ -7,9 +7,21 @@ import { ScraperOrchestrator } from './scraper.orchestrator';
 import { parseListing, parseProductPage } from './savoy.parser';
 import axios from 'axios';
 
-export const SCRAPE_SOURCES: { category: TimberCategory; kind: 'solid' | 'sheet'; url: string }[] = [
-  { category: TimberCategory.MDF, kind: 'sheet', url: 'https://www.savoytimber.com/sheets/sheet-materials/mdf.html' },
-  { category: TimberCategory.PLYWOOD, kind: 'sheet', url: 'https://www.savoytimber.com/sheets/sheet-materials/plywood.html' },
+export const SCRAPE_SOURCES: {
+  category: TimberCategory;
+  kind: 'solid' | 'sheet';
+  url: string;
+}[] = [
+  {
+    category: TimberCategory.MDF,
+    kind: 'sheet',
+    url: 'https://www.savoytimber.com/sheets/sheet-materials/mdf.html',
+  },
+  {
+    category: TimberCategory.PLYWOOD,
+    kind: 'sheet',
+    url: 'https://www.savoytimber.com/sheets/sheet-materials/plywood.html',
+  },
   {
     category: TimberCategory.REDWOOD,
     kind: 'solid',
@@ -44,7 +56,10 @@ export class ScraperService {
 
   private async fetchPage(url: string): Promise<string> {
     await new Promise((r) => setTimeout(r, REQUEST_DELAY_MS));
-    const res = await axios.get<string>(url, { timeout: 30000, headers: { 'User-Agent': USER_AGENT } });
+    const res = await axios.get<string>(url, {
+      timeout: 30000,
+      headers: { 'User-Agent': USER_AGENT },
+    });
     return res.data;
   }
 
@@ -63,28 +78,49 @@ export class ScraperService {
         let listing = parseListing(await this.fetchPage(url));
         if (listing.length === 0) {
           this.logger.warn(`No products parsed from ${url}; trying Puppeteer`);
-          listing = (await this.orchestrator.scrape(url)).map((p) => ({ name: p.type, url: p.productUrl, quickCode: p.quickCode }));
+          listing = (await this.orchestrator.scrape(url)).map((p) => ({
+            name: p.type,
+            url: p.productUrl,
+            quickCode: p.quickCode,
+          }));
         }
 
         const items: ScrapedProduct[] = [];
         for (const product of listing) {
           try {
             const html = await this.fetchPage(product.url);
-            items.push(...parseProductPage(html, kind, product.url, product.name));
+            items.push(
+              ...parseProductPage(html, kind, product.url, product.name),
+            );
           } catch (error) {
-            this.logger.error(`Failed to fetch ${product.url}: ${(error as Error).message}`);
+            this.logger.error(
+              `Failed to fetch ${product.url}: ${(error as Error).message}`,
+            );
           }
         }
 
         if (items.length === 0) {
-          this.logger.warn(`No priced items for ${category}; keeping existing rows`);
+          this.logger.warn(
+            `No priced items for ${category}; keeping existing rows`,
+          );
         } else {
-          await this.upsertProducts(category, items, { source: 'savoy', fetchedAt: new Date() });
+          await this.upsertProducts(category, items, {
+            source: 'savoy',
+            fetchedAt: new Date(),
+          });
         }
-        this.logger.log(`${category}: ${listing.length} products, ${items.length} priced lengths/sheets`);
-        summary.push({ category, products: listing.length, items: items.length });
+        this.logger.log(
+          `${category}: ${listing.length} products, ${items.length} priced lengths/sheets`,
+        );
+        summary.push({
+          category,
+          products: listing.length,
+          items: items.length,
+        });
       } catch (error) {
-        this.logger.error(`Failed to scrape ${category}: ${(error as Error).message}`);
+        this.logger.error(
+          `Failed to scrape ${category}: ${(error as Error).message}`,
+        );
         summary.push({ category, products: 0, items: 0 });
       }
     }
@@ -96,9 +132,14 @@ export class ScraperService {
   async upsertProducts(
     category: TimberCategory,
     products: ScrapedProduct[],
-    meta: { source: string; fetchedAt: Date } = { source: 'savoy', fetchedAt: new Date() },
+    meta: { source: string; fetchedAt: Date } = {
+      source: 'savoy',
+      fetchedAt: new Date(),
+    },
   ): Promise<void> {
-    const incomingCodes = new Set(products.filter((p) => p.quickCode).map((p) => p.quickCode));
+    const incomingCodes = new Set(
+      products.filter((p) => p.quickCode).map((p) => p.quickCode),
+    );
 
     const existing = await this.timberRepository.find({ where: { category } });
     const toDeactivate = existing.filter(
@@ -106,7 +147,9 @@ export class ScraperService {
     );
 
     if (toDeactivate.length > 0) {
-      await this.timberRepository.save(toDeactivate.map((e) => ({ ...e, isAvailable: false })));
+      await this.timberRepository.save(
+        toDeactivate.map((e) => ({ ...e, isAvailable: false })),
+      );
     }
 
     for (const product of products) {

@@ -17,9 +17,13 @@ export class ScraperOrchestrator {
     const cheerioResult = await this.cheerioScraper.scrape(url);
 
     if (cheerioResult.length === 0) {
-      this.logger.warn('Cheerio returned 0 products, falling back to Puppeteer');
+      this.logger.warn(
+        'Cheerio returned 0 products, falling back to Puppeteer',
+      );
       const puppeteerResult = await this.puppeteerScraper.scrape(url);
-      this.logger.log(`Scraper used: Puppeteer — ${puppeteerResult.length} products`);
+      this.logger.log(
+        `Scraper used: Puppeteer — ${puppeteerResult.length} products`,
+      );
       return puppeteerResult;
     }
 

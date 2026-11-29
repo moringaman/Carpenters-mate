@@ -33,7 +33,6 @@ Thumbs.db
 
 # Monorepo
 .pnpm-store/
-pnpm-lock.yaml
 
 # Build outputs
 .turbo/

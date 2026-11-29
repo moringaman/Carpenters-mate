@@ -41,7 +41,8 @@ export class Timber {
     // Postgres returns DECIMAL as a string; the API's contract is a number.
     transformer: {
       to: (value: number) => value,
-      from: (value: string | null) => (value === null ? null : parseFloat(value)),
+      from: (value: string | null) =>
+        value === null ? null : parseFloat(value),
     },
   })
   price: number;

@@ -1,0 +1,9 @@
+{
+  "// note": "Lets the type-aware linter (and editors) see the e2e tests, which sit outside src/.",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "noEmit": true
+  },
+  "include": ["./**/*.ts", "../src/**/*.ts"]
+}
