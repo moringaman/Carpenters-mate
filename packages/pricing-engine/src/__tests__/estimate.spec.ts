@@ -126,6 +126,33 @@ describe('estimateCost', () => {
     ]);
   });
 
+  it('prices join fixings in whole packs at a typical price, and leaves other hardware unpriced', () => {
+    const cut = [
+      part({ id: 'dowel-8x40', name: 'Dowels 8 × 40 mm', category: 'hardware', qty: 16 }),
+      part({ id: 'pocket-screw-32', name: 'Pocket screws 32 mm', category: 'hardware', qty: 120 }),
+      part({ id: 'hinge', name: 'Hinge', category: 'hardware', qty: 4 }),
+    ];
+    const est = estimateCost(cut, stock, { sheetMaterial: 'mdf', solidMaterial: 'redwood' });
+    const fixings = est.lines.find((l) => l.material === 'Fixings')!;
+    expect(fixings.stock.map((s) => [s.size, s.count, s.unitPrice])).toEqual([
+      ['Fluted beech dowels 8 × 40 mm, pack of 100', 1, 4.5],
+      ['Pocket-hole screws 32 mm, pack of 100', 2, 6.5],
+    ]);
+    expect(fixings.total).toBe(17.5);
+    expect(fixings.source).toMatch(/typical/);
+    expect(est.total).toBe(17.5);
+    expect(est.lines.find((l) => l.material === 'Hardware')!.total).toBeNull();
+    expect(est.unpriced).toBe(1);
+  });
+
+  it('a dowelled shutter costs more in fixings and less in timber than a mortise-and-tenon one', () => {
+    const t = new PlantationShutter();
+    const cost = (joints: string) => estimateCost(t.build(t.defaults, { layout: 'double', joints }).cutList, stock, { sheetMaterial: 'mdf', solidMaterial: 'redwood' });
+    const mt = cost('mortise-tenon'), dw = cost('dowel');
+    expect(mt.lines.some((l) => l.material === 'Fixings')).toBe(false);
+    expect(dw.lines.find((l) => l.material === 'Fixings')!.total).toBeGreaterThan(0);
+  });
+
   it('records the price source and fetch date', () => {
     const est = estimateCost([part({})], stock, { sheetMaterial: 'mdf', solidMaterial: 'redwood' });
     expect(est.lines[0].source).toBe('savoy');

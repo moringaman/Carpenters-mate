@@ -11,6 +11,12 @@ import {
   Vec3,
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
+import { buttJoin, dowelSize, joinSelect, joinWording, pickJoin, pocketScrewLength, throughScrewSize } from '../joinery';
+import type { Feature, JoinMethod } from '@carpenters-mate/shared-types';
+
+/** Sheet carcasses can't take a mortise and tenon. */
+const CARCASS_JOINS: JoinMethod[] = ['dowel', 'pocket-screw', 'screw'];
+const FRAME_JOINS: JoinMethod[] = ['pocket-screw', 'dowel', 'mortise-tenon', 'screw'];
 
 /**
  * Face-frame base cabinet.
@@ -21,6 +27,9 @@ import { InputError, pickAdvanced, resolveInputs } from '../inputs';
  *  - Carcass sits behind the frame, z ∈ [t, t + D], raised on the kick height.
  *    Top and bottom fit between the sides; the back fits between the sides
  *    behind the top and bottom.
+ *  - Carcass corners (top/bottom to sides) and face-frame corners (rails to
+ *    stiles) each use the chosen join; only a mortise-and-tenon face frame
+ *    changes a cut length (rails gain a tenon at each end).
  *
  * The cut list is derived from the 3D model so the two can never disagree.
  */
@@ -55,6 +64,8 @@ export class Cabinet implements Template {
       ],
       default: 'double',
     },
+    joinSelect('carcassJoints', 'Carcass Joints', CARCASS_JOINS, 'dowel'),
+    joinSelect('frameJoints', 'Face Frame Joints', FRAME_JOINS, 'pocket-screw'),
   ];
   readonly defaults = {
     topBottomThickness: 18, backThickness: 6, shelfThickness: 18,
@@ -77,6 +88,11 @@ export class Cabinet implements Template {
     } = { ...this.defaults, ...v };
     const doors = selects?.doors || 'double';
     const shelves = Math.round(v.shelfCount);
+    const carcassJoin = pickJoin(selects?.carcassJoints, CARCASS_JOINS, 'dowel') as Exclude<JoinMethod, 'mortise-tenon'>;
+    const frameJoin = pickJoin(selects?.frameJoints, FRAME_JOINS, 'pocket-screw');
+    const frameMT = frameJoin === 'mortise-tenon';
+    const tl = Math.min(30, sw - 10); // face-frame tenon length
+    const fixedWith: Record<JoinMethod, string> = { dowel: 'doweled', 'pocket-screw': 'pocket-screwed', screw: 'screwed', 'mortise-tenon': 'mortise and tenoned' };
     if (W - 2 * sw < 100) throw new InputError('stileWidth', `Face frame stiles (2 × ${sw} mm) leave less than 100 mm of opening in a ${W} mm cabinet`);
     if (H - k - rw - rw < 150) throw new InputError('kickHeight', `Kick (${k} mm) and rails (2 × ${rw} mm) leave less than 150 mm of opening in a ${H} mm cabinet`);
     if (sw < t) throw new InputError('stileWidth', `Face frame stiles (${sw} mm) must be at least as wide as the sides are thick (${t} mm)`);
@@ -109,8 +125,8 @@ export class Cabinet implements Template {
     add({ ...side, id: 'cab-side-r', name: 'Right side', explode: [E, 0, 0] }, [W - t, k, z0], 'YZX');
 
     const tbDepth = D - bk;
-    add({ id: 'cab-bottom', partSpecId: 'cab-bottom', name: 'Bottom', category: 'sheet', material: 'plywood', length: innerW, width: tbDepth, thickness: tb, group: 'carcass', explode: [0, -E * 0.5, 0], notes: 'Between sides, doweled' }, [t, k, z0], 'XZY');
-    add({ id: 'cab-top', partSpecId: 'cab-top', name: 'Top', category: 'sheet', material: 'plywood', length: innerW, width: tbDepth, thickness: tb, group: 'carcass', explode: [0, E, 0], notes: 'Between sides, doweled' }, [t, H - tb, z0], 'XZY');
+    add({ id: 'cab-bottom', partSpecId: 'cab-bottom', name: 'Bottom', category: 'sheet', material: 'plywood', length: innerW, width: tbDepth, thickness: tb, group: 'carcass', explode: [0, -E * 0.5, 0], notes: `Between sides, ${fixedWith[carcassJoin]}` }, [t, k, z0], 'XZY');
+    add({ id: 'cab-top', partSpecId: 'cab-top', name: 'Top', category: 'sheet', material: 'plywood', length: innerW, width: tbDepth, thickness: tb, group: 'carcass', explode: [0, E, 0], notes: `Between sides, ${fixedWith[carcassJoin]}` }, [t, H - tb, z0], 'XZY');
     add({ id: 'cab-back', partSpecId: 'cab-back', name: 'Back panel', category: 'sheet', material: 'mdf', length: carcassH, width: innerW, thickness: bk, group: 'back', explode: [0, 0, E], notes: 'Between sides, screwed to top and bottom' }, [t, k, z0 + tbDepth], 'YXZ');
 
     // ── Shelves ────────────────────────────────────────────────────────────
@@ -130,8 +146,24 @@ export class Cabinet implements Template {
     add({ ...stile, id: 'cab-stile-l', name: 'Left stile', explode: [0, 0, -E * 1.5] }, [0, 0, 0], 'YXZ');
     add({ ...stile, id: 'cab-stile-r', name: 'Right stile', explode: [0, 0, -E * 1.5] }, [W - sw, 0, 0], 'YXZ');
     const railLen = W - 2 * sw;
-    add({ id: 'cab-rail-top', partSpecId: 'cab-rail-top', name: 'Top rail', category: 'solid', material: 'pine', length: railLen, width: rw, thickness: t, group: 'face-frame', explode: [0, 0, -E * 1.5], notes: 'Pocket-screwed between stiles' }, [sw, H - rw, 0], 'XYZ');
-    add({ id: 'cab-rail-bottom', partSpecId: 'cab-rail-bottom', name: 'Bottom rail', category: 'solid', material: 'pine', length: railLen, width: rw + k, thickness: t, group: 'face-frame', explode: [0, 0, -E * 1.5], notes: 'Combined with kick' }, [sw, 0, 0], 'XYZ');
+    const frameNote = frameMT ? `Tenoned into the stiles (+${tl} mm each end)` : `${fixedWith[frameJoin][0].toUpperCase()}${fixedWith[frameJoin].slice(1)} between stiles`;
+    add({ id: 'cab-rail-top', partSpecId: 'cab-rail-top', name: 'Top rail', category: 'solid', material: 'pine', length: railLen, width: rw, thickness: t, group: 'face-frame', explode: [0, 0, -E * 1.5], notes: frameNote }, [sw, H - rw, 0], 'XYZ');
+    add({ id: 'cab-rail-bottom', partSpecId: 'cab-rail-bottom', name: 'Bottom rail', category: 'solid', material: 'pine', length: railLen, width: rw + k, thickness: t, group: 'face-frame', explode: [0, 0, -E * 1.5], notes: `Combined with kick; ${frameNote[0].toLowerCase()}${frameNote.slice(1)}` }, [sw, 0, 0], 'XYZ');
+    const part = (id: string) => parts.find((p) => p.id === id)!;
+    if (frameMT) {
+      const tenonT = Math.round(t / 3);
+      for (const [rid, y0, width] of [['cab-rail-top', H - rw, rw], ['cab-rail-bottom', 0, rw + k]] as const) {
+        const tw = Math.round(width * 0.75);
+        part(rid).features.push(
+          { type: 'tenon', face: 'end-left', dims: { length: tl, width: tw, depth: tenonT } },
+          { type: 'tenon', face: 'end-right', dims: { length: tl, width: tw, depth: tenonT } },
+        );
+        // stiles run bottom to top (local -X is the floor)
+        const mortise = (face: Feature['face']): Feature => ({ type: 'mortise', face, dims: { length: tw, width: tenonT, depth: tl }, offset: y0 + (width - tw) / 2 });
+        part('cab-stile-l').features.push(mortise('edge-bottom'));
+        part('cab-stile-r').features.push(mortise('edge-top'));
+      }
+    }
 
     // ── Doors (inset in the face-frame opening) ────────────────────────────
     const openingBottom = k + rw;
@@ -148,18 +180,39 @@ export class Cabinet implements Template {
     }
 
     // ── Joints ─────────────────────────────────────────────────────────────
-    const dowel = { diameter: 8, length: 30, count: 3 };
+    // carcass corners: pocket holes go underneath the bottom and on top of the top, where they are hidden
+    const carcassFix: Record<'bottom' | 'top', string[]> = { bottom: [], top: [] };
+    const carcassJ: Joint[] = [];
+    for (const [panel, hidden] of [['bottom', -1], ['top', 1]] as const) {
+      for (const side of ['l', 'r'] as const) {
+        const { joint, fixings } = buttJoin(carcassJoin, { id: `j-${panel}-${side}`, rail: part(`cab-${panel}`), post: part(`cab-side-${side}`), end: side === 'l' ? 'left' : 'right', hidden });
+        carcassJ.push(joint);
+        parts.push(...fixings);
+        carcassFix[panel].push(...fixings.map((f) => f.id));
+      }
+    }
+    // face-frame corners: pocket holes on the back face, against the carcass
+    const frameFix: string[] = [];
+    const frameJ: Joint[] = [];
+    for (const [rail, tag, width] of [['cab-rail-top', 'top', rw], ['cab-rail-bottom', 'bot', rw + k]] as const) {
+      for (const side of ['l', 'r'] as const) {
+        const id = `j-ff-${tag}-${side}`;
+        const stileId = `cab-stile-${side}`;
+        if (frameMT) {
+          frameJ.push({ id, type: 'mortise-tenon', parts: [rail, stileId], dims: { tenonLength: tl, tenonWidth: Math.round(width * 0.75), tenonThickness: Math.round(t / 3) } });
+          continue;
+        }
+        const { joint, fixings } = buttJoin(frameJoin as Exclude<JoinMethod, 'mortise-tenon'>, { id, rail: part(rail), post: part(stileId), end: side === 'l' ? 'left' : 'right', hidden: 1 });
+        frameJ.push(joint);
+        parts.push(...fixings);
+        frameFix.push(...fixings.map((f) => f.id));
+      }
+    }
     const joints: Joint[] = [
-      { id: 'j-bottom-l', type: 'dowel', parts: ['cab-bottom', 'cab-side-l'], dims: dowel },
-      { id: 'j-bottom-r', type: 'dowel', parts: ['cab-bottom', 'cab-side-r'], dims: dowel },
-      { id: 'j-top-l', type: 'dowel', parts: ['cab-top', 'cab-side-l'], dims: dowel },
-      { id: 'j-top-r', type: 'dowel', parts: ['cab-top', 'cab-side-r'], dims: dowel },
+      ...carcassJ,
       { id: 'j-back-top', type: 'screw', parts: ['cab-back', 'cab-top'], dims: { gauge: 4, length: 16, spacing: 150 } },
       { id: 'j-back-bottom', type: 'screw', parts: ['cab-back', 'cab-bottom'], dims: { gauge: 4, length: 16, spacing: 150 } },
-      { id: 'j-ff-top-l', type: 'pocket-screw', parts: ['cab-rail-top', 'cab-stile-l'], dims: { count: 2, length: 32 } },
-      { id: 'j-ff-top-r', type: 'pocket-screw', parts: ['cab-rail-top', 'cab-stile-r'], dims: { count: 2, length: 32 } },
-      { id: 'j-ff-bot-l', type: 'pocket-screw', parts: ['cab-rail-bottom', 'cab-stile-l'], dims: { count: 3, length: 32 } },
-      { id: 'j-ff-bot-r', type: 'pocket-screw', parts: ['cab-rail-bottom', 'cab-stile-r'], dims: { count: 3, length: 32 } },
+      ...frameJ,
       { id: 'j-ff-side-l', type: 'glue-pin', parts: ['cab-stile-l', 'cab-side-l'], dims: { pinLength: 30, spacing: 200 } },
       { id: 'j-ff-side-r', type: 'glue-pin', parts: ['cab-stile-r', 'cab-side-r'], dims: { pinLength: 30, spacing: 200 } },
       ...shelfIds.map((id): Joint => ({ id: `j-${id}`, type: 'shelf-pin', parts: [id, 'cab-side-l'], dims: { diameter: 5, count: 4 } })),
@@ -172,6 +225,17 @@ export class Cabinet implements Template {
 
     // ── Build steps ────────────────────────────────────────────────────────
     const back = z0 + D;
+    const carcassTools: Record<Exclude<JoinMethod, 'mortise-tenon'>, string[]> = {
+      dowel: ['Dowel jig', `${dowelSize(tb, t).diameter}mm drill bit`, 'Wood glue', 'Sash clamps'],
+      'pocket-screw': ['Pocket-hole jig', `${pocketScrewLength(tb)}mm pocket screws`, 'Wood glue', 'Sash clamps'],
+      screw: ['Drill/driver', 'Countersink bit', `${throughScrewSize(tb, t).gauge.toFixed(1)}×${throughScrewSize(tb, t).length}mm screws`, 'Wood glue', 'Sash clamps'],
+    };
+    const carcassHow: Record<Exclude<JoinMethod, 'mortise-tenon'>, string> = {
+      dowel: 'Drill the dowel holes with a jig so the edges stay flush.',
+      'pocket-screw': 'Drill the pocket holes on the underside of the bottom and the top face of the top, where they will be hidden.',
+      screw: 'Screw through the sides into the panel edges; pilot-drill so the board edges do not split.',
+    };
+    const fw = joinWording(frameJoin, { tenonLength: tl, T: t, postDepth: sw, railWidth: rw });
     const steps: BuildStep[] = [
       {
         n: 1, title: 'Prepare the sides', adds: ['cab-side-l', 'cab-side-r'], joints: [],
@@ -184,16 +248,16 @@ export class Cabinet implements Template {
         camera: 'iso',
       },
       {
-        n: 2, title: 'Fix the bottom', adds: ['cab-bottom'], joints: ['j-bottom-l', 'j-bottom-r'],
+        n: 2, title: 'Fix the bottom', adds: ['cab-bottom', ...carcassFix.bottom], joints: ['j-bottom-l', 'j-bottom-r'],
         dimensions: [{ from: [t, k, z0], to: [W - t, k, z0], label: `${innerW} inside width` }],
-        tools: ['Dowel jig', '8mm drill bit', 'Wood glue', 'Sash clamps'],
-        tip: `Keep the bottom flush with the front edges of the sides; it stops ${bk}mm short at the back for the back panel.`,
+        tools: carcassTools[carcassJoin],
+        tip: `Keep the bottom flush with the front edges of the sides; it stops ${bk}mm short at the back for the back panel. ${carcassHow[carcassJoin]}`,
         camera: 'iso',
       },
       {
-        n: 3, title: 'Fix the top', adds: ['cab-top'], joints: ['j-top-l', 'j-top-r'],
+        n: 3, title: 'Fix the top', adds: ['cab-top', ...carcassFix.top], joints: ['j-top-l', 'j-top-r'],
         dimensions: [{ from: [0, H, z0], to: [W, H, z0], label: `${W} overall width` }],
-        tools: ['Dowel jig', '8mm drill bit', 'Wood glue', 'Sash clamps'],
+        tools: carcassTools[carcassJoin],
         tip: 'Measure both diagonals before the glue grabs; they should match to within 1mm.',
         camera: 'iso',
       },
@@ -205,14 +269,14 @@ export class Cabinet implements Template {
         camera: 'back',
       },
       {
-        n: 5, title: 'Build the face frame', adds: ['cab-stile-l', 'cab-stile-r', 'cab-rail-top', 'cab-rail-bottom'],
+        n: 5, title: 'Build the face frame', adds: ['cab-stile-l', 'cab-stile-r', 'cab-rail-top', 'cab-rail-bottom', ...frameFix],
         joints: ['j-ff-top-l', 'j-ff-top-r', 'j-ff-bot-l', 'j-ff-bot-r'],
         dimensions: [
-          { from: [sw, openingBottom, 0], to: [W - sw, openingBottom, 0], label: `${railLen} opening width` },
+          { from: [sw, openingBottom, 0], to: [W - sw, openingBottom, 0], label: `${railLen} opening width${frameMT ? ` (rails ${railLen + 2 * tl} with tenons)` : ''}` },
           { from: [sw, openingBottom, 0], to: [sw, H - rw, 0], label: `${H - rw - openingBottom} opening height` },
         ],
-        tools: ['Pocket-hole jig', '32mm pocket screws', 'Face clamp'],
-        tip: 'Drill the pocket holes on the back face of the rails so they are hidden.',
+        tools: [...new Set([...fw.cutTools, ...fw.assembleTools])],
+        tip: frameJoin === 'pocket-screw' ? 'Drill the pocket holes on the back face of the rails so they are hidden.' : `${fw.cutTip} ${fw.assembleTip}`,
         camera: 'front',
       },
       {

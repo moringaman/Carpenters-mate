@@ -1,6 +1,6 @@
-import { AssemblyModel, PartInstance } from '@carpenters-mate/shared-types';
+import { AssemblyModel, Feature, PartInstance } from '@carpenters-mate/shared-types';
 import { Cabinet } from './Cabinet';
-import { cutListFromModel, worldBox } from '../assembly';
+import { cutListFromModel, cutLength, RECESS_FEATURES, worldBox } from '../assembly';
 
 const TOL = 0.01; // mm
 
@@ -8,7 +8,12 @@ const configs: [string, Record<string, number>, Record<string, string>][] = [
   ['default double doors', { H: 720, W: 600, D: 580, timberThickness: 18, shelfCount: 2 }, {}],
   ['single door, 3 shelves', { H: 900, W: 450, D: 320, timberThickness: 15, shelfCount: 3 }, { doors: 'single' }],
   ['open, tall', { H: 2000, W: 1000, D: 600, timberThickness: 25, shelfCount: 5 }, { doors: 'none' }],
+  ['pocket-screwed carcass, dowelled frame', { H: 720, W: 600, D: 580, timberThickness: 18, shelfCount: 2 }, { carcassJoints: 'pocket-screw', frameJoints: 'dowel' }],
+  ['screwed carcass, mortise and tenon frame', { H: 900, W: 450, D: 320, timberThickness: 15, shelfCount: 1 }, { carcassJoints: 'screw', frameJoints: 'mortise-tenon' }],
+  ['dowelled carcass, screwed frame, thin sides', { H: 720, W: 500, D: 300, timberThickness: 12, shelfCount: 0, topBottomThickness: 12 }, { frameJoints: 'screw', doors: 'single' }],
 ];
+
+const featureVolume = (f: Feature) => f.dims.length * f.dims.width * f.dims.depth;
 
 function overlapVolume(a: PartInstance, b: PartInstance): number {
   const A = worldBox(a), B = worldBox(b);
@@ -42,14 +47,34 @@ describe.each(configs)('Cabinet.model (%s)', (_label, inputs, selects) => {
     }
   });
 
-  it('no two parts overlap in volume', () => {
+  it('parts only overlap where a fixing sits in holes drilled for it', () => {
     const clashes: string[] = [];
     for (let i = 0; i < m.parts.length; i++) {
       for (let j = i + 1; j < m.parts.length; j++) {
-        if (overlapVolume(m.parts[i], m.parts[j]) > 0) clashes.push(`${m.parts[i].id} × ${m.parts[j].id}`);
+        const a = m.parts[i], b = m.parts[j];
+        const v = overlapVolume(a, b);
+        if (v === 0) continue;
+        const ids = (x: { parts: string[]; fixings?: string[] }) => [...x.parts, ...(x.fixings ?? [])];
+        const joined = m.joints.some((x) => ids(x).includes(a.id) && ids(x).includes(b.id));
+        const fixing = a.category === 'hardware' || b.category === 'hardware';
+        const recess = [...a.features, ...b.features].filter((f) => RECESS_FEATURES.has(f.type)).reduce((s, f) => s + featureVolume(f), 0);
+        if (!fixing || !joined || v > recess + 0.5) clashes.push(`${a.id} × ${b.id}: ${Math.round(v)} mm³`);
       }
     }
     expect(clashes).toEqual([]);
+  });
+
+  it('carcass and face-frame corners use the chosen joins', () => {
+    const carcass = selects.carcassJoints ?? 'dowel';
+    const frame = selects.frameJoints ?? 'pocket-screw';
+    expect(m.joints.filter((j) => /^j-(top|bottom)-[lr]$/.test(j.id)).every((j) => j.type === carcass && j.fixings!.length >= 2)).toBe(true);
+    const ff = m.joints.filter((j) => /^j-ff-(top|bot)-[lr]$/.test(j.id));
+    expect(ff).toHaveLength(4);
+    expect(ff.every((j) => j.type === frame)).toBe(true);
+    const rail = m.parts.find((p) => p.id === 'cab-rail-top')!;
+    const tenons = rail.features.filter((f) => f.type === 'tenon');
+    expect(tenons).toHaveLength(frame === 'mortise-tenon' ? 2 : 0);
+    expect(cutLength(rail)).toBe(rail.size.length + tenons.reduce((s, f) => s + f.dims.length, 0));
   });
 
   it('cutListFromModel matches build().cutList', () => {
@@ -101,6 +126,18 @@ describe('Cabinet default cut list (derived from the model)', () => {
       ['cab-rail-bottom', 1, 500, 150, 18],
       ['cab-door-l', 1, 516, 247, 18],
       ['cab-door-r', 1, 516, 247, 18],
+      ['dowel-6x30', 20, 30, 6, 6],
+      ['pocket-screw-32', 8, 32, 4, 4],
     ]);
+  });
+
+  it('a mortise-and-tenon face frame adds a tenon to each rail end; the rest of the cut list is unchanged', () => {
+    const inputs = { H: 720, W: 600, D: 580, timberThickness: 18, shelfCount: 2 };
+    const mt = new Cabinet().build(inputs, { frameJoints: 'mortise-tenon' }).cutList;
+    const line = (id: string) => mt.find((p) => p.id === id)!;
+    expect(line('cab-rail-top').length).toBe(500 + 2 * 30);
+    expect(line('cab-rail-bottom').length).toBe(500 + 2 * 30);
+    expect(mt.some((p) => p.id.startsWith('pocket-screw'))).toBe(false);
+    expect(line('cab-side').length).toBe(620);
   });
 });

@@ -426,8 +426,9 @@ const FACE_LABEL: Record<string, string> = { "end-left": "left end", "end-right"
 
 /** "tenon left end", numbered when a part has several alike ("mortise bottom edge 2"). */
 function featureLabel(f: Feature, all: Feature[], idx: number): string {
-  const base = `${f.type} ${FACE_LABEL[f.face] ?? f.face}`;
-  const same = all.filter((x) => x.type === f.type && x.face === f.face);
+  const kind = (x: Feature) => (x.type === "hole" && x.note ? x.note.toLowerCase() : x.type);
+  const base = `${kind(f)} ${FACE_LABEL[f.face] ?? f.face}`;
+  const same = all.filter((x) => kind(x) === kind(f) && x.face === f.face);
   return same.length > 1 ? `${base} ${same.indexOf(f) + 1}` : base;
 }
 
@@ -447,8 +448,8 @@ function groupParts(parts: PartInstance[]): [string, PartInstance[]][] {
 function PartDetail({ part, model, onZoom, framed }: { part: PartInstance; model: AssemblyModel; onZoom: (target: string) => void; framed: string | null }) {
   const { colors, spacing, radii, typography, shadows } = useTheme();
   const joints = model.joints.filter((j) => j.parts.includes(part.id));
-  // tenons, horns and mortises get their own close-up buttons (pin holes are too many to list)
-  const jointFeatures = part.features.map((f, i) => ({ f, i })).filter(({ f }) => f.type === "tenon" || f.type === "horn" || f.type === "mortise").slice(0, 6);
+  // tenons, horns, mortises and dowel / pocket holes get their own close-up buttons (pin holes are too many to list)
+  const jointFeatures = part.features.map((f, i) => ({ f, i })).filter(({ f }) => f.type === "tenon" || f.type === "horn" || f.type === "mortise" || /^(Dowel|Pocket hole)/.test(f.note ?? "")).slice(0, 6);
   return (
     <View style={{ backgroundColor: colors.glassStrong, borderRadius: radii.lg, padding: spacing.md, marginBottom: spacing.md, borderWidth: 1.5, borderColor: colors.primary[300], ...shadows.card }}>
       <Text style={{ fontSize: typography.fontSize.xl, fontWeight: "800", color: colors.text }}>{part.name}</Text>

@@ -13,6 +13,11 @@ import {
   woodSpeciesOptions,
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
+import { buttJoin, joinSelect, joinWording, pickJoin } from '../joinery';
+import type { JoinMethod } from '@carpenters-mate/shared-types';
+
+/** Pocket holes would show on a sash and cut into the glazing rebate, so they are not offered. */
+const SASH_JOINS: JoinMethod[] = ['mortise-tenon', 'dowel', 'screw'];
 
 const GLASS_DENSITY = 2500;
 const IRON_DENSITY = 7200;
@@ -36,8 +41,9 @@ export function speciesDensity(species?: string): number {
  *                         bottom sash | staff bead | inner lining
  *
  * Sizes for both sashes are derived so the meeting rails line up in the same
- * band when both sashes are closed. Rails carry tenons, stiles carry mortises,
- * the top sash stiles carry horns, and all sash members are rebated for glass.
+ * band when both sashes are closed. Sash corners are mortise and tenon (rails
+ * carry tenons, stiles carry mortises) or, if chosen, dowelled or screwed butt
+ * joints with the rails cut to shoulder length. The top sash stiles carry horns, and all sash members are rebated for glass.
  * Weights are sized to balance their sash (half the sash weight each).
  */
 export class BoxSashWindow implements Template {
@@ -54,7 +60,7 @@ export class BoxSashWindow implements Template {
     { key: 'railWidth', label: 'Sash Rail Width', unit: 'mm', default: 44, min: 30, max: 150, advanced: true, hint: 'Top rail of the top sash, bottom rail of the bottom sash' },
     { key: 'meetingRailWidth', label: 'Meeting Rail Width', unit: 'mm', default: 56, min: 35, max: 120, advanced: true },
     { key: 'hornLength', label: 'Horn Length', unit: 'mm', default: 75, min: 0, max: 150, advanced: true, hint: '0 = no horns' },
-    { key: 'tenonLength', label: 'Tenon Length', unit: 'mm', default: 38, min: 15, max: 100, advanced: true, hint: 'No longer than the stile width' },
+    { key: 'tenonLength', label: 'Tenon Length', unit: 'mm', default: 38, min: 15, max: 100, advanced: true, hint: 'Mortise & tenon only; no longer than the stile width' },
     { key: 'rebateDepth', label: 'Glazing Rebate Depth', unit: 'mm', default: 12, min: 6, max: 25, advanced: true },
     { key: 'cillThickness', label: 'Cill Thickness', unit: 'mm', default: 70, min: 40, max: 120, advanced: true },
     { key: 'cillSlope', label: 'Cill Slope', unit: '°', default: 10, min: 0, max: 20, advanced: true },
@@ -73,6 +79,7 @@ export class BoxSashWindow implements Template {
       options: woodSpeciesOptions.map(({ value, label }) => ({ value, label })),
       default: DEFAULT_SPECIES,
     },
+    joinSelect('joints', 'Sash Joints', SASH_JOINS, 'mortise-tenon'),
   ];
   readonly defaults = {
     stileWidth: 44,
@@ -132,7 +139,9 @@ export class BoxSashWindow implements Template {
     const d = { ...this.defaults, ...v };
     const sw = d.stileWidth, rw = d.railWidth, tl = d.tenonLength, rd = d.rebateDepth;
     const mrW = d.meetingRailWidth;
-    if (tl > sw) throw new InputError('tenonLength', `Tenon length (${tl} mm) can't be longer than the stile width (${sw} mm)`);
+    const join = pickJoin(selects?.joints, SASH_JOINS, 'mortise-tenon');
+    const isMT = join === 'mortise-tenon';
+    if (isMT && tl > sw) throw new InputError('tenonLength', `Tenon length (${tl} mm) can't be longer than the stile width (${sw} mm)`);
     if (rd >= Math.min(sw, rw, mrW) / 2) throw new InputError('rebateDepth', `Rebate depth (${rd} mm) must be less than half the narrowest sash member (${Math.min(sw, rw, mrW)} mm)`);
     if (d.partingBeadWidth <= 8) throw new InputError('partingBeadWidth', 'Parting bead must be wider than its 8 mm groove');
     const cT = d.cillThickness, zf = d.cillProjection;
@@ -195,8 +204,7 @@ export class BoxSashWindow implements Template {
       const lowerOff = (lowerRailW - Math.round(lowerRailW * 0.75)) / 2;
       const upperOff = hs - upperRailW + (upperRailW - Math.round(upperRailW * 0.75)) / 2;
       const stileFeatures = (inner: Feature['face']): Feature[] => [
-        mortise(inner, lowerRailW, lowerOff),
-        mortise(inner, upperRailW, upperOff),
+        ...(isMT ? [mortise(inner, lowerRailW, lowerOff), mortise(inner, upperRailW, upperOff)] : []),
         rebate(inner, hs),
         ...(isTop && d.hornLength > 0 ? [{ type: 'horn', face: 'end-left', dims: { length: d.hornLength, width: sw, depth: T }, note: 'Horn below the meeting rail' } as Feature] : []),
       ];
@@ -211,14 +219,14 @@ export class BoxSashWindow implements Template {
         ...timber, id: upperId, partSpecId: isTop ? 'sash-top-rail-t' : 'sash-bot-rail-t',
         name: isTop ? 'Top sash top rail' : 'Bottom sash meeting rail', length: railLen, width: upperRailW, thickness: T,
         group: isTop ? "top-sash" : "bottom-sash", explode: s1, explode2: [0, E * 0.45, 0],
-        features: [tenon('end-left', upperRailW), tenon('end-right', upperRailW), rebate('edge-bottom', railLen)],
+        features: [...(isMT ? [tenon('end-left', upperRailW), tenon('end-right', upperRailW)] : []), rebate('edge-bottom', railLen)],
         notes: isTop ? undefined : 'Meeting rail; dovetailed in traditional work',
       }, [sx0 + sw, yb + hs - upperRailW, z], 'XYZ');
       add({
         ...timber, id: lowerId, partSpecId: isTop ? 'sash-top-rail-b' : 'sash-bot-rail-b',
         name: isTop ? 'Top sash meeting rail' : 'Bottom sash bottom rail', length: railLen, width: lowerRailW, thickness: T,
         group: isTop ? "top-sash" : "bottom-sash", explode: s1, explode2: [0, -E * 0.45, 0],
-        features: [tenon('end-left', lowerRailW), tenon('end-right', lowerRailW), rebate('edge-top', railLen)],
+        features: [...(isMT ? [tenon('end-left', lowerRailW), tenon('end-right', lowerRailW)] : []), rebate('edge-top', railLen)],
         notes: isTop ? 'Meeting rail; dovetailed in traditional work' : undefined,
       }, [sx0 + sw, yb, z], 'XYZ');
 
@@ -230,7 +238,21 @@ export class BoxSashWindow implements Template {
         length: gH, width: gW, thickness: GLASS_THICKNESS, group: isTop ? "top-sash" : "bottom-sash", explode: s1,
         explode2: [0, 0, (isTop ? -1 : 1) * E * 0.35], notes: 'Bedded in putty',
       }, [sx0 + sw - rd + d.clearance / 2, yb + lowerRailW - rd + d.clearance / 2, z + 6], 'YXZ');
-      return { yb, z, upperId, lowerId, gH, gW };
+      // butt-jointed corners: dowels or plugged screws through the stiles
+      const fixingIds: string[] = [];
+      const cornerJ: Joint[] = [];
+      if (!isMT) {
+        const byId = (id: string) => parts.find((p) => p.id === id)!;
+        for (const rail of [upperId, lowerId]) {
+          for (const side of ['l', 'r'] as const) {
+            const { joint, fixings } = buttJoin(join, { id: `j-${rail}-${pre}-stile-${side}`, rail: byId(rail), post: byId(`${pre}-stile-${side}`), end: side === 'l' ? 'left' : 'right', hidden: 1 });
+            cornerJ.push(joint);
+            parts.push(...fixings);
+            fixingIds.push(...fixings.map((f) => f.id));
+          }
+        }
+      }
+      return { yb, z, upperId, lowerId, gH, gW, fixingIds, cornerJ };
     };
     const top = sash('top');
     const bot = sash('bot');
@@ -376,8 +398,8 @@ export class BoxSashWindow implements Template {
       mt(upper, `${pre}-stile-l`, upperW), mt(upper, `${pre}-stile-r`, upperW),
       mt(lower, `${pre}-stile-l`, lowerW), mt(lower, `${pre}-stile-r`, lowerW),
     ];
-    const tsJ = sashJoints('ts', top.upperId, top.lowerId, rw, mrW);
-    const bsJ = sashJoints('bs', bot.upperId, bot.lowerId, mrW, rw);
+    const tsJ = isMT ? sashJoints('ts', top.upperId, top.lowerId, rw, mrW) : top.cornerJ;
+    const bsJ = isMT ? sashJoints('bs', bot.upperId, bot.lowerId, mrW, rw) : bot.cornerJ;
     const glassJ = [
       ...glazing('top', ['ts-stile-l', 'ts-stile-r', top.upperId, top.lowerId]),
       ...glazing('bot', ['bs-stile-l', 'bs-stile-r', bot.upperId, bot.lowerId]),
@@ -406,32 +428,35 @@ export class BoxSashWindow implements Template {
     // ── Build steps ────────────────────────────────────────────────────────
     const ids = (js: Joint[]) => js.map((x) => x.id);
     const tsCorner: Vec3 = [sx0 + sw / 2, Ht - rw / 2, zTop + T / 2];
+    const words = joinWording(join, { tenonLength: tl, T, postDepth: sw, railWidth: rw });
     const steps: Omit<BuildStep, 'n'>[] = [
       {
         title: 'Mark out the sash stiles', adds: ['ts-stile-l', 'ts-stile-r', 'bs-stile-l', 'bs-stile-r'], joints: [],
         dimensions: [{ from: [sx0, top.yb, zTop], to: [sx0, top.yb + hs, zTop], label: `${Math.round(hs)} sash height` }],
-        tools: ['Marking gauge', 'Square', 'Mortise gauge', 'Storey rod'],
-        tip: `Leave the top sash stiles ${d.hornLength}mm long at the bottom for the horns. Mark all four stiles together from one rod so the mortises line up.`,
+        tools: ['Marking gauge', 'Square', ...(isMT ? ['Mortise gauge'] : []), 'Storey rod'],
+        tip: `${d.hornLength > 0 ? `Leave the top sash stiles ${d.hornLength}mm long at the bottom for the horns. ` : ''}Mark all four stiles together from one rod so the ${isMT ? 'mortises' : 'joints'} line up.`,
         camera: 'iso',
       },
       {
-        title: 'Cut the mortises and rails', adds: ['ts-rail-top', 'ts-rail-meet', 'bs-rail-meet', 'bs-rail-bot'], joints: [],
-        dimensions: [{ from: [sx0 + sw, top.yb, zTop], to: [sx1 - sw, top.yb, zTop], label: `${Math.round(sashW - 2 * sw)} rail shoulders (+${tl} tenon each end)` }],
-        tools: ['Mortise chisel', 'Tenon saw', 'Rebate plane', 'Router'],
-        tip: `Tenons are a third of the thickness (${Math.round(T / 3)}mm). Cut the ${rd}mm glazing rebates before assembly.`,
+        title: isMT ? 'Cut the mortises and rails' : words.cutTitle, adds: ['ts-rail-top', 'ts-rail-meet', 'bs-rail-meet', 'bs-rail-bot'], joints: [],
+        dimensions: [{ from: [sx0 + sw, top.yb, zTop], to: [sx1 - sw, top.yb, zTop], label: `${Math.round(sashW - 2 * sw)} rail shoulders${words.shoulderNote}` }],
+        tools: isMT ? ['Mortise chisel', 'Tenon saw', 'Rebate plane', 'Router'] : [...words.cutTools, 'Rebate plane', 'Router'],
+        tip: isMT
+          ? `Tenons are a third of the thickness (${Math.round(T / 3)}mm). Cut the ${rd}mm glazing rebates before assembly.`
+          : `${words.cutTip} Cut the ${rd}mm glazing rebates before assembly.`,
         camera: 'detail', focus: tsCorner,
       },
       {
-        title: 'Assemble the top sash', adds: [], joints: ids(tsJ),
+        title: 'Assemble the top sash', adds: top.fixingIds, joints: ids(tsJ),
         dimensions: [{ from: [sx0, top.yb, zTop], to: [sx1, top.yb, zTop], label: `${Math.round(sashW)} sash width` }],
-        tools: ['Sash cramps', 'Wedges', 'Glue'],
-        tip: 'Wedge the tenons, then check the diagonals before the glue grabs.',
+        tools: words.assembleTools,
+        tip: words.assembleTip,
         camera: 'detail', focus: tsCorner,
       },
       {
-        title: 'Assemble the bottom sash', adds: [], joints: ids(bsJ),
+        title: 'Assemble the bottom sash', adds: bot.fixingIds, joints: ids(bsJ),
         dimensions: [{ from: [sx0, cT, zBot], to: [sx0, cT + hs, zBot], label: `${Math.round(hs)} sash height` }],
-        tools: ['Sash cramps', 'Wedges', 'Glue'],
+        tools: words.assembleTools,
         camera: 'front',
       },
       {
