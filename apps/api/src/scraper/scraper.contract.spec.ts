@@ -54,7 +54,9 @@ describe('CheerioScraper', () => {
   });
 
   it('returns empty array when no matching elements', async () => {
-    jest.mocked(axios.get).mockResolvedValue({ data: '<html><body></body></html>' });
+    jest
+      .mocked(axios.get)
+      .mockResolvedValue({ data: '<html><body></body></html>' });
 
     const products = await scraper.scrape('https://example.com/empty');
 
@@ -91,7 +93,9 @@ describe('ScraperOrchestrator', () => {
 
   it('uses Cheerio without calling Puppeteer when Cheerio returns products', async () => {
     jest.spyOn(cheerioScraper, 'scrape').mockResolvedValue([MOCK_PRODUCT]);
-    const puppeteerSpy = jest.spyOn(puppeteerScraper, 'scrape').mockResolvedValue([]);
+    const puppeteerSpy = jest
+      .spyOn(puppeteerScraper, 'scrape')
+      .mockResolvedValue([]);
 
     const result = await orchestrator.scrape('https://example.com/redwood');
 
@@ -158,7 +162,9 @@ describe('ScraperService — upsert and availability', () => {
       },
     ]);
 
-    const all = await repository.find({ where: { category: TimberCategory.REDWOOD } });
+    const all = await repository.find({
+      where: { category: TimberCategory.REDWOOD },
+    });
     expect(all).toHaveLength(1);
     expect(Number(all[0].price)).toBe(2.5);
   });

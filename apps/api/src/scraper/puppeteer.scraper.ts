@@ -19,11 +19,11 @@ export class PuppeteerScraper {
       await page.goto(url, { waitUntil: 'networkidle0', timeout: 60000 });
 
       const data = await page.evaluate(() => {
-        const items: any[] = [];
+        const items: ScrapedProduct[] = [];
         const elements = document.querySelectorAll('.col-xs-3.has-rrp');
 
         elements.forEach((el) => {
-          const nameEl = el.querySelector('.title a') as HTMLAnchorElement | null;
+          const nameEl = el.querySelector<HTMLAnchorElement>('.title a');
           const name = nameEl?.textContent?.trim() || '';
 
           if (!name) return;
@@ -45,7 +45,14 @@ export class PuppeteerScraper {
           const sizeMatch = name.match(/(\d+(?:\.\d+)?\s*mm)/i);
           const size = sizeMatch ? sizeMatch[1] : 'Standard';
 
-          items.push({ type: name, size, price, priceUnit, productUrl, quickCode });
+          items.push({
+            type: name,
+            size,
+            price,
+            priceUnit,
+            productUrl,
+            quickCode,
+          });
         });
 
         return items;
@@ -54,9 +61,13 @@ export class PuppeteerScraper {
       products.push(...data);
       await browser.close();
 
-      this.logger.log(`[PuppeteerScraper] Extracted ${products.length} products from ${url}`);
+      this.logger.log(
+        `[PuppeteerScraper] Extracted ${products.length} products from ${url}`,
+      );
     } catch (error) {
-      this.logger.error(`[PuppeteerScraper] Error scraping ${url}: ${error.message}`);
+      this.logger.error(
+        `[PuppeteerScraper] Error scraping ${url}: ${(error as Error).message}`,
+      );
     }
 
     return products;
