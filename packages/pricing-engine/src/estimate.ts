@@ -1,5 +1,5 @@
 import type { CutPart, StockItem } from '@carpenters-mate/shared-types';
-import { DEFAULT_PACKING, PackingOptions, packLengths, packSheets, round2 } from './packing';
+import { DEFAULT_PACKING, LengthPlan, PackingOptions, SheetPlan, packLengths, packSheets, round2 } from './packing';
 import { FIXINGS_SOURCE, FixingPack, fixingPack } from './fixings';
 
 export interface EstimateOptions {
@@ -18,6 +18,21 @@ export interface CostLineStock {
   unitPrice: number;
 }
 
+/** One stock length and the parts cut from it, longest first. */
+export interface BoardPlan {
+  lengthMm: number;
+  cuts: { name: string; length: number }[];
+  /** Left over after the cuts and kerfs (includes end trim), mm. */
+  offcutMm: number;
+}
+
+/** One sheet and where each part is cut from it (offsets from the trimmed corner). */
+export interface SheetCutPlan {
+  lengthMm: number;
+  widthMm: number;
+  cuts: { name: string; x: number; y: number; length: number; width: number }[];
+}
+
 export interface CostLine {
   group: 'solid' | 'sheet' | 'glass' | 'hardware';
   material: string;
@@ -31,6 +46,9 @@ export interface CostLine {
   sourceUrl?: string | null;
   fetchedAt?: string | null;
   note?: string;
+  /** Cutting plan: solid lines list each board bought, sheet lines each sheet. */
+  boards?: BoardPlan[];
+  sheets?: SheetCutPlan[];
 }
 
 export interface CostEstimate {
@@ -89,6 +107,24 @@ export function matchSection(width: number, thickness: number, stock: StockItem[
   return fits[0];
 }
 
+/** Label each cut in a length plan with the part it's for. */
+export function boardPlans(plan: LengthPlan, pieces: { name: string; length: number }[]): BoardPlan[] {
+  return plan.lengths.map((l) => ({
+    lengthMm: l.stock.lengthMm,
+    cuts: l.indices.map((i) => pieces[i]),
+    offcutMm: l.stock.lengthMm - l.usedMm,
+  }));
+}
+
+/** Label each part placed on each sheet. */
+export function sheetPlans(plan: SheetPlan, rects: { name: string }[], lengthMm: number, widthMm: number): SheetCutPlan[] {
+  return plan.layouts.map((layout) => ({
+    lengthMm,
+    widthMm,
+    cuts: layout.parts.map((r) => ({ name: rects[r.index].name, x: r.x, y: r.y, length: r.length, width: r.width })),
+  }));
+}
+
 function oldest(dates: (string | null | undefined)[]): string | null {
   const valid = dates.filter((d): d is string => !!d).sort();
   return valid[0] ?? null;
@@ -135,8 +171,8 @@ export function estimateCost(cutList: CutPart[], stock: StockItem[], options: Es
   }
 
   for (const [nominal, { items, parts }] of bySection) {
-    const pieces = parts.flatMap((p) => Array<number>(p.qty).fill(p.length));
-    const plan = packLengths(pieces, items.map((i) => ({ lengthMm: i.lengthMm, price: i.price })), packing);
+    const labelled = parts.flatMap((p) => Array.from({ length: p.qty }, () => ({ name: p.name, length: p.length })));
+    const plan = packLengths(labelled.map((p) => p.length), items.map((i) => ({ lengthMm: i.lengthMm, price: i.price })), packing);
     const counts = new Map<number, number>();
     for (const l of plan.lengths) counts.set(l.stock.lengthMm, (counts.get(l.stock.lengthMm) ?? 0) + 1);
     const stockLines = [...counts].map(([lengthMm, count]) => {
@@ -151,6 +187,7 @@ export function estimateCost(cutList: CutPart[], stock: StockItem[], options: Es
       section: `${first.widthMm} x ${first.thicknessMm} mm (${nominal} PAR)`,
       parts: parts.map(dims),
       stock: stockLines,
+      boards: boardPlans(plan, labelled),
       total: plan.lengths.length ? plan.total : null,
       source: first.source,
       sourceUrl: first.sourceUrl,
@@ -170,14 +207,14 @@ export function estimateCost(cutList: CutPart[], stock: StockItem[], options: Es
   }
   for (const [thickness, parts] of [...byThickness].sort((a, b) => b[0] - a[0])) {
     const sizes = sheetStock.filter((s) => s.thicknessMm === thickness);
-    const rects = parts.flatMap((p) => Array.from({ length: p.qty }, () => ({ length: p.length, width: p.width })));
-    let best: { item: StockItem; sheets: number; cost: number; oversize: number } | null = null;
+    const rects = parts.flatMap((p) => Array.from({ length: p.qty }, () => ({ name: p.name, length: p.length, width: p.width })));
+    let best: { item: StockItem; sheets: number; cost: number; oversize: number; plan: SheetPlan } | null = null;
     for (const item of sizes) {
       const plan = packSheets(rects, { length: item.lengthMm, width: item.widthMm }, packing);
       const cost = plan.sheets * item.price;
       // Prefer the cheapest option that fits everything; then fewest oversize parts.
       if (!best || plan.oversize.length < best.oversize || (plan.oversize.length === best.oversize && cost < best.cost)) {
-        best = { item, sheets: plan.sheets, cost, oversize: plan.oversize.length };
+        best = { item, sheets: plan.sheets, cost, oversize: plan.oversize.length, plan };
       }
     }
     if (!best || best.sheets === 0) {
@@ -199,6 +236,7 @@ export function estimateCost(cutList: CutPart[], stock: StockItem[], options: Es
       section: `${thickness} mm`,
       parts: parts.map(dims),
       stock: [{ name: best.item.name, size: `${best.item.lengthMm} x ${best.item.widthMm} mm`, count: best.sheets, unitPrice: best.item.price }],
+      sheets: sheetPlans(best.plan, rects, best.item.lengthMm, best.item.widthMm),
       total: round2(best.cost),
       source: best.item.source,
       sourceUrl: best.item.sourceUrl,
