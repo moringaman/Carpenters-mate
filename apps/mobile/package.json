@@ -3,19 +3,26 @@
   "version": "1.0.0",
   "main": "index.ts",
   "scripts": {
-    "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web"
+    "start": "node scripts/start.js start",
+    "dev": "node scripts/start.js start",
+    "android": "node scripts/start.js run:android",
+    "ios": "node scripts/start.js run:ios",
+    "web": "node scripts/start.js start --web",
+    "type-check": "tsc --noEmit"
   },
   "dependencies": {
     "@carpenters-mate/geometry-engine": "workspace:*",
+    "@carpenters-mate/pricing-engine": "workspace:*",
     "@carpenters-mate/shared-types": "workspace:*",
     "@react-native-async-storage/async-storage": "^3.1.1",
     "@react-navigation/native": "^7.2.2",
     "@react-navigation/native-stack": "^7.14.10",
+    "@react-three/fiber": "^9.8.2",
     "expo": "~54.0.33",
+    "expo-asset": "~12.0.14",
     "expo-clipboard": "~8.0.8",
+    "expo-file-system": "~19.0.24",
+    "expo-gl": "~16.0.10",
     "expo-status-bar": "~3.0.9",
     "react": "19.1.0",
     "react-dom": "19.1.0",
@@ -23,7 +30,8 @@
     "react-native-safe-area-context": "~5.6.0",
     "react-native-screens": "~4.16.0",
     "react-native-svg": "15.12.1",
-    "react-native-web": "^0.21.2"
+    "react-native-web": "^0.21.2",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/react": "~19.1.0",

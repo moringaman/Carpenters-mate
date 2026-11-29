@@ -33,10 +33,15 @@ Thumbs.db
 
 # Monorepo
 .pnpm-store/
-pnpm-lock.yaml
 
 # Build outputs
 .turbo/
 
 # macOS AppleDouble resource forks
 ._*
+
+# Compiled output must never sit next to workspace package sources
+packages/*/src/**/*.js
+packages/*/src/**/*.js.map
+packages/*/src/**/*.d.ts
+packages/*/src/**/*.d.ts.map

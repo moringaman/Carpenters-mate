@@ -5,13 +5,21 @@ import {
   ScrollView,
   TouchableOpacity,
   SafeAreaView,
+  StatusBar,
+  useWindowDimensions,
 } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp } from "@react-navigation/native";
 
 import { BuildResult, CutPart, BaseTemplate } from "../types";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
+import type { Template } from "@carpenters-mate/geometry-engine";
+
+/** Template ids whose engine template can build a 3D assembly model. */
+const MODEL_TEMPLATES = new Set<string>(([new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor()] as Template[]).filter((t) => typeof t.model === "function").map((t) => t.id));
 import { useTheme } from "../theme";
-import { Card, SectionHeader, EmptyState, LoadingState } from "../components/ui";
+import { Backdrop, Button, Card, SectionHeader, EmptyState, Heading, HatchedProgress, IconButton, PillTabs, Stat } from "../components/ui";
+import TimberPriceCard from "../components/TimberPriceCard";
 
 type Tab = "cut-list" | "glass" | "weights" | "cost";
 
@@ -20,12 +28,14 @@ const TEMPLATE_NAMES: Record<string, string> = {
   bookcase: "Bookcase",
   cabinet: "Cabinet",
   "panel-door": "Panel Door",
+  "plantation-shutter": "Plantation Shutters",
 };
 
 type RootStackParamList = {
   Home: undefined;
   Editor: { template?: BaseTemplate };
   Result: BuildResult;
+  Model: { templateId?: string; inputs?: Record<string, number>; selects?: Record<string, string> } | undefined;
 };
 
 type Props = {
@@ -34,10 +44,13 @@ type Props = {
 };
 
 export default function ResultScreen({ navigation, route }: Props) {
-  const { cutList, glass, weights, templateId } = route.params;
+  const { cutList, glass, weights, templateId, inputs, selects } = route.params;
+  const has3D = MODEL_TEMPLATES.has(templateId);
   const { colors, spacing, typography, radii, shadows } = useTheme();
+  const { width: winW } = useWindowDimensions();
+  const wide = winW >= 900;
 
-  const showGlass = glass.height > 0 && glass.width > 0;
+  const showGlass = !!glass && glass.height > 0 && glass.width > 0;
   const showWeights = (weights?.totalWeight ?? 0) > 0;
 
   const [activeTab, setActiveTab] = useState<Tab>("cut-list");
@@ -57,27 +70,27 @@ export default function ResultScreen({ navigation, route }: Props) {
   ];
 
   const renderPartRow = (part: CutPart) => (
-    <Card key={part.id} variant="default" style={{ marginBottom: spacing.sm }}>
+    <Card key={part.id} variant="default" style={{ marginBottom: spacing.sm, paddingVertical: 14, borderRadius: radii.lg }}>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         <View
           style={{
-            backgroundColor: colors.neutral[200],
+            backgroundColor: colors.peach[200],
             borderRadius: radii.full,
-            minWidth: 28,
-            paddingHorizontal: spacing.xs,
-            paddingVertical: 2,
+            minWidth: 40,
+            paddingHorizontal: spacing.sm,
+            paddingVertical: 4,
             alignItems: "center",
             marginRight: spacing.sm,
           }}
         >
           <Text
             style={{
-              fontSize: typography.fontSize.xs,
-              color: colors.textSecondary,
+              fontSize: typography.fontSize.sm,
+              color: colors.primary[700],
               fontWeight: typography.fontWeight.bold,
             }}
           >
-            {part.qty}x
+            {part.qty}×
           </Text>
         </View>
         <View style={{ flex: 1 }}>
@@ -104,7 +117,7 @@ export default function ResultScreen({ navigation, route }: Props) {
         </View>
         {part.category !== "hardware" && (
           <Text
-            style={{ fontSize: typography.fontSize.sm, color: colors.textSecondary }}
+            style={{ fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.light, color: colors.text, fontVariant: ["tabular-nums"] }}
           >
             {part.length} × {part.width} × {part.thickness}
           </Text>
@@ -124,94 +137,29 @@ export default function ResultScreen({ navigation, route }: Props) {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.neutral[50] }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          backgroundColor: colors.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-          paddingHorizontal: spacing.md,
-          paddingVertical: spacing.sm,
-          ...shadows.sm,
-        }}
-      >
-        <Text
-          style={{
-            flex: 1,
-            fontSize: typography.fontSize.lg,
-            fontWeight: typography.fontWeight.bold,
-            color: colors.text,
-          }}
-        >
-          {templateName}
-        </Text>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={{
-            paddingHorizontal: spacing.sm,
-            paddingVertical: spacing.xs,
-            borderRadius: radii.md,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-          activeOpacity={0.75}
-        >
-          <Text
-            style={{
-              fontSize: typography.fontSize.sm,
-              color: colors.primary[500],
-              fontWeight: typography.fontWeight.medium,
-            }}
-          >
-            Edit
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      <View
-        style={{
-          flexDirection: "row",
-          backgroundColor: colors.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-        }}
-      >
-        {visibleTabs.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={{
-                flex: 1,
-                paddingVertical: spacing.sm,
-                alignItems: "center",
-                borderBottomWidth: 2,
-                borderBottomColor: active ? colors.primary[500] : "transparent",
-              }}
-              onPress={() => setActiveTab(tab.id)}
-              activeOpacity={0.75}
-            >
-              <Text
-                style={{
-                  fontSize: typography.fontSize.md,
-                  color: active ? colors.primary[500] : colors.textSecondary,
-                  fontWeight: active
-                    ? typography.fontWeight.semibold
-                    : typography.fontWeight.medium,
-                }}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+    <Backdrop>
+    <SafeAreaView style={{ flex: 1 }}>
+      <View style={{ paddingHorizontal: wide ? spacing.xl : spacing.md, paddingTop: (StatusBar.currentHeight ?? 0) + spacing.md, paddingBottom: spacing.md }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.md }}>
+          <IconButton icon="←" accessibilityLabel="Back to sizes" onPress={() => navigation.goBack()} />
+          <Heading light="Build plan ·" bold={templateName} size={wide ? 34 : 26} style={{ flex: 1 }} />
+          <Button variant="secondary" size="md" onPress={() => navigation.goBack()}>Edit sizes</Button>
+          {has3D && (
+            <Button variant="primary" size="md" onPress={() => navigation.navigate("Model", { templateId, inputs, selects })}>
+              View in 3D  ↗
+            </Button>
+          )}
+        </View>
+        <PillTabs
+          tabs={visibleTabs.map((t) => ({ ...t, badge: t.id === "cut-list" ? cutList.length : undefined }))}
+          value={activeTab}
+          onChange={(id) => setActiveTab(id as Tab)}
+        />
       </View>
 
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing["2xl"] }}
+        contentContainerStyle={{ paddingHorizontal: wide ? spacing.xl : spacing.md, paddingBottom: spacing["2xl"] }}
       >
         {activeTab === "cut-list" &&
           (cutList.length === 0 ? (
@@ -220,15 +168,21 @@ export default function ResultScreen({ navigation, route }: Props) {
               description="Run a calculation to see your cut list"
             />
           ) : (
-            <>
-              {renderGroup("Solid", solidParts)}
-              {renderGroup("Sheet", sheetParts)}
-              {renderGroup("Glass", glassParts)}
-              {renderGroup("Hardware", hardwareParts)}
-            </>
+            <View style={{ flexDirection: wide ? "row" : "column", gap: spacing.lg, alignItems: "flex-start" }}>
+              <View style={{ flex: wide ? 1 : undefined, alignSelf: "stretch" }}>
+                {renderGroup("Solid", solidParts)}
+              </View>
+              {(sheetParts.length > 0 || glassParts.length > 0 || hardwareParts.length > 0) && (
+                <View style={{ flex: wide ? 1 : undefined, alignSelf: "stretch" }}>
+                  {renderGroup("Sheet", sheetParts)}
+                  {renderGroup("Glass", glassParts)}
+                  {renderGroup("Hardware", hardwareParts)}
+                </View>
+              )}
+            </View>
           ))}
 
-        {activeTab === "glass" && showGlass && (
+        {activeTab === "glass" && showGlass && glass && (
           <>
             <Card variant="elevated" style={{ marginBottom: spacing.md }}>
               {[
@@ -256,9 +210,10 @@ export default function ResultScreen({ navigation, route }: Props) {
                   </Text>
                   <Text
                     style={{
-                      fontSize: typography.fontSize.lg,
+                      fontSize: typography.fontSize["2xl"],
                       color: colors.text,
-                      fontWeight: typography.fontWeight.semibold,
+                      fontWeight: typography.fontWeight.light,
+                      fontVariant: ["tabular-nums"],
                     }}
                   >
                     {row.value} mm
@@ -295,53 +250,15 @@ export default function ResultScreen({ navigation, route }: Props) {
                 { label: "Total Weight", value: weights.totalWeight },
                 { label: "Counterweight/Side", value: weights.counterweightPerSide },
               ].map((metric) => (
-                <Card key={metric.label} variant="default" style={{ width: "47%" }}>
-                  <Text
-                    style={{
-                      fontSize: typography.fontSize.sm,
-                      color: colors.textSecondary,
-                      marginBottom: spacing.xs,
-                    }}
-                  >
-                    {metric.label}
-                  </Text>
-                  <View style={{ flexDirection: "row", alignItems: "baseline" }}>
-                    <Text
-                      style={{
-                        fontSize: typography.fontSize.xl,
-                        fontWeight: typography.fontWeight.bold,
-                        color: colors.text,
-                      }}
-                    >
-                      {metric.value.toFixed(2)}
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: typography.fontSize.sm,
-                        color: colors.textLight,
-                        marginLeft: 4,
-                      }}
-                    >
-                      kg
-                    </Text>
-                  </View>
+                <Card key={metric.label} variant="default" style={{ flexGrow: 1, flexBasis: wide ? "22%" : "45%" }}>
+                  <Stat label={metric.label} value={metric.value.toFixed(2)} unit="kg" size="lg" />
                 </Card>
               ))}
             </View>
-            <View style={{ height: 12, borderRadius: radii.full, backgroundColor: colors.neutral[100], flexDirection: "row", overflow: "hidden" }}>
-              <View
-                style={{
-                  flex: weights.topSashWeight,
-                  backgroundColor: colors.primary[300],
-                }}
-              />
-              <View
-                style={{
-                  flex: weights.bottomSashWeight,
-                  backgroundColor: colors.primary[500],
-                }}
-              />
-            </View>
+            <HatchedProgress
+              height={16}
+              segments={[{ value: weights.topSashWeight }, { value: weights.bottomSashWeight }]}
+            />
             <View
               style={{
                 flexDirection: "row",
@@ -370,13 +287,10 @@ export default function ResultScreen({ navigation, route }: Props) {
         )}
 
         {activeTab === "cost" && (
-          <>
-            <LoadingState variant="skeleton-card" />
-            <LoadingState variant="skeleton-card" />
-            <LoadingState variant="skeleton-card" />
-          </>
+          <TimberPriceCard cutList={cutList} woodSpecies={selects?.woodSpecies || "pine"} />
         )}
       </ScrollView>
     </SafeAreaView>
+    </Backdrop>
   );
 }

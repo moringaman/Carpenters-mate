@@ -8,7 +8,12 @@ import { ScraperService } from './scraper.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Timber])],
-  providers: [CheerioScraper, PuppeteerScraper, ScraperOrchestrator, ScraperService],
+  providers: [
+    CheerioScraper,
+    PuppeteerScraper,
+    ScraperOrchestrator,
+    ScraperService,
+  ],
   exports: [ScraperService, ScraperOrchestrator],
 })
 export class ScraperModule {}

@@ -1,0 +1,26 @@
+# Local development database for the API.
+#   pnpm db:up    start Postgres (waits until it is healthy)
+#   pnpm db:seed  load the stub timber price list
+#   pnpm db:down  stop it (data is kept in the named volume)
+services:
+  postgres:
+    image: postgres:16
+    container_name: carpenters-mate-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: carpenters
+      POSTGRES_PASSWORD: carpenters_dev
+      POSTGRES_DB: carpenters_mate
+    ports:
+      # 5432 is often taken by other projects' databases; this matches DATABASE_URL in apps/api/.env.example
+      - "${CM_DB_PORT:-5437}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carpenters -d carpenters_mate"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

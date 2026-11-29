@@ -4,3 +4,4 @@ export * from "./geometry";
 export * from "./pricing";
 export * from "./health";
 export * from "./design-tokens";
+export * from "./assembly";

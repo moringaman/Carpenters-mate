@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "module": "commonjs",
+    "declaration": true,
+    "paths": {
+      "@carpenters-mate/shared-types": ["../shared-types/dist/index.d.ts"],
+      "@carpenters-mate/shared-types/*": ["../shared-types/dist/*"]
+    }
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist", "src/**/*.spec.ts", "src/**/__tests__/**"]
+}

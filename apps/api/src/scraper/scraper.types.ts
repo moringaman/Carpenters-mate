@@ -5,4 +5,9 @@ export interface ScrapedProduct {
   priceUnit: string;
   productUrl: string;
   quickCode: string;
+  /** Set for priced stock items parsed from a product page. */
+  kind?: 'solid' | 'sheet';
+  thicknessMm?: number;
+  widthMm?: number;
+  lengthMm?: number;
 }

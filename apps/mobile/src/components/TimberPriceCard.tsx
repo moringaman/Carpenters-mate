@@ -1,207 +1,186 @@
-import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-} from 'react-native';
-import { CutPart } from '../types';
-import {
-  calculateTimberRequirements,
-  calculateCostEstimate,
-  formatDimension,
-  formatArea,
-  formatPrice,
-  mapWoodSpeciesToTimberCategory,
-  CostEstimate,
-} from '../utils/timberCalculator';
-import { timberApi, TimberProduct } from '../services/TimberApiService';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
+import type { CutPart } from '@carpenters-mate/shared-types';
+import { solidMaterialForSpecies, materialLabel, CostLine } from '@carpenters-mate/pricing-engine';
+import { usePricing } from '../hooks/usePricing';
+import { formatPrice } from '../utils/timberCalculator';
 import { colors, shadows } from '../theme';
+import { HatchedProgress } from './ui';
 
 interface TimberPriceCardProps {
   cutList: CutPart[];
+  /** The template's species select (pine, oak, sapele, accoya). */
   woodSpecies: string;
 }
 
-export default function TimberPriceCard({ cutList, woodSpecies }: TimberPriceCardProps) {
-  const [selectedCategory, setSelectedCategory] = useState<string>(mapWoodSpeciesToTimberCategory(woodSpecies));
-  const [loading, setLoading] = useState(false);
-  const [costEstimate, setCostEstimate] = useState<CostEstimate | null>(null);
-  const [sheetProducts, setSheetProducts] = useState<TimberProduct[]>([]);
-  const [solidProducts, setSolidProducts] = useState<TimberProduct[]>([]);
+const SHEET_MATERIALS = ['mdf', 'plywood'];
+const SOLID_MATERIALS = ['redwood', 'whitewood', 'oak', 'sapele', 'accoya'];
 
-  const categories = [
-    { id: 'mdf', label: 'MDF' },
-    { id: 'plywood', label: 'Plywood' },
-    { id: 'redwood', label: 'Redwood' },
-    { id: 'whitewood', label: 'Whitewood' },
-  ];
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
-  useEffect(() => {
-    loadPrices();
-  }, [selectedCategory]);
+function sourceLabel(line: CostLine): string {
+  if (!line.source) return '';
+  const who = line.source === 'savoy' ? 'Savoy Timber' : line.source === 'stub' ? 'sample price' : line.source;
+  return line.fetchedAt ? `${who}, ${formatDate(line.fetchedAt)}` : who;
+}
 
-  useEffect(() => {
-    calculateCost();
-  }, [cutList, sheetProducts, solidProducts]);
-
-  const loadPrices = async () => {
-    setLoading(true);
-    try {
-      const sheetCats = ['mdf', 'plywood'];
-      const solidCats = ['redwood', 'whitewood'];
-      
-      const sheetProds: TimberProduct[] = [];
-      const solidProds: TimberProduct[] = [];
-      
-      for (const cat of sheetCats) {
-        const prods = await timberApi.getTimberByCategory(cat);
-        console.log(`API fetch ${cat}:`, prods.length, 'items, first 3:', prods.slice(0,3).map(p => ({size: p.size, price: p.price})));
-        sheetProds.push(...prods);
-      }
-      for (const cat of solidCats) {
-        const prods = await timberApi.getTimberByCategory(cat);
-        solidProds.push(...prods);
-      }
-      
-      console.log('TOTAL sheetProds:', sheetProds.length, 'prices > 0:', sheetProds.filter(p => p.price > 0).length);
-      setSheetProducts(sheetProds);
-      setSolidProducts(solidProds);
-    } catch (error) {
-      console.log('API Error:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const calculateCost = () => {
-    console.log('calculateCost called, sheetProducts:', sheetProducts.length, 'solidProducts:', solidProducts.length);
-    if (sheetProducts.length === 0) {
-      console.log('NO PRODUCTS - skipping cost calc');
-      return;
-    }
-    const estimate = calculateCostEstimate(cutList, sheetProducts, solidProducts);
-    console.log('Cost estimate:', JSON.stringify(estimate, (key, val) => key === 'parts' ? '<parts>' : val, 2));
-    setCostEstimate(estimate);
-  };
-
-  const totalArea = cutList
-    .filter(p => p.category === 'sheet')
-    .reduce((sum, p) => sum + (p.length * p.width * p.qty), 0);
-
+function Selector({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (v: string) => void }) {
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Timber Cost Estimate</Text>
-      
+    <>
+      <Text style={styles.sectionTitle}>{label}</Text>
       <View style={styles.categorySelector}>
-        {categories.map(cat => (
+        {options.map((id) => (
           <TouchableOpacity
-            key={cat.id}
-            style={[
-              styles.categoryButton,
-              selectedCategory === cat.id && styles.categoryButtonActive,
-            ]}
-            onPress={() => setSelectedCategory(cat.id)}
+            key={id}
+            style={[styles.categoryButton, value === id && styles.categoryButtonActive]}
+            onPress={() => onChange(id)}
           >
-            <Text
-              style={[
-                styles.categoryText,
-                selectedCategory === cat.id && styles.categoryTextActive,
-              ]}
-            >
-              {cat.label}
+            <Text style={[styles.categoryText, value === id && styles.categoryTextActive]}>
+              {materialLabel(id).replace(/ \(.*\)$/, '')}
             </Text>
           </TouchableOpacity>
         ))}
       </View>
+    </>
+  );
+}
 
-      <View style={styles.summaryBox}>
-        <View style={styles.summaryRow}>
-          <Text style={styles.summaryLabel}>Total Area Needed</Text>
-          <Text style={styles.summaryValue}>{formatArea(totalArea)}</Text>
+function LineCard({ line }: { line: CostLine }) {
+  return (
+    <View style={styles.requirementItem}>
+      <View style={styles.reqHeader}>
+        <Text style={styles.thickness}>
+          {line.material} · {line.section}
+        </Text>
+        <View style={styles.reqHeaderRight}>
+          <Text style={styles.reqPrice}>{line.total === null ? 'Not priced' : formatPrice(line.total)}</Text>
         </View>
-        
-        {costEstimate && costEstimate.totalPrice > 0 && (
-          <View style={styles.priceRow}>
-            <Text style={styles.priceLabel}>Estimated Cost</Text>
-            <Text style={styles.priceValue}>
-              {formatPrice(costEstimate.totalPrice)}
+      </View>
+      <View style={styles.partsList}>
+        {line.parts.map((part, i) => (
+          <View key={`${part.name}-${i}`} style={styles.partRow}>
+            <Text style={styles.partItem}>
+              {part.qty}x {part.name}
+            </Text>
+            <Text style={styles.partCost}>
+              {line.group === 'hardware' ? '' : `${part.length} x ${part.width} x ${part.thickness}`}
             </Text>
           </View>
-        )}
-        
-        {costEstimate?.priceSource === 'manual' && (
-          <Text style={styles.note}>
-            Using estimated prices - API unavailable
-          </Text>
-        )}
+        ))}
       </View>
+      {line.stock.length > 0 && (
+        <View style={styles.sheetsInfo}>
+          {line.stock.map((st) => (
+            <Text key={st.size} style={styles.sheetsText}>
+              Buy {st.count} x {st.size} @ {formatPrice(st.unitPrice)} = {formatPrice(st.count * st.unitPrice)}
+            </Text>
+          ))}
+          {line.source ? (
+            <Text
+              style={styles.matchedLabel}
+              onPress={line.sourceUrl ? () => Linking.openURL(line.sourceUrl!) : undefined}
+            >
+              {sourceLabel(line)}
+            </Text>
+          ) : null}
+        </View>
+      )}
+      {line.note ? <Text style={styles.note}>{line.note}</Text> : null}
+    </View>
+  );
+}
 
-      <View style={styles.requirementsList}>
-        <Text style={styles.sectionTitle}>SHEET MATERIALS</Text>
-        
-        {costEstimate?.sheetBreakdown.map((bd) => {
-          return (
-            <View key={`sheet-${bd.thickness}`} style={styles.requirementItem}>
-              <View style={styles.reqHeader}>
-                <Text style={styles.thickness}>{bd.thickness}mm Sheet</Text>
-                <View style={styles.reqHeaderRight}>
-                  <Text style={styles.reqPrice}>{formatPrice(bd.totalPrice)}</Text>
-                </View>
-              </View>
-              
-              <View style={styles.partsList}>
-                {bd.parts.map((part) => (
-                  <View key={`part-${part.name}-${part.areaM2}`} style={styles.partRow}>
-                    <Text style={styles.partItem}>
-                      {part.qty}x {part.name}
-                    </Text>
-                    <Text style={styles.partCost}>{formatPrice(part.cost)}</Text>
-                  </View>
-                ))}
-              </View>
+export default function TimberPriceCard({ cutList, woodSpecies }: TimberPriceCardProps) {
+  const [sheetMaterial, setSheetMaterial] = useState('mdf');
+  const [solidMaterial, setSolidMaterial] = useState(solidMaterialForSpecies(woodSpecies));
+  const { estimate, isLoading, error, reload } = usePricing(cutList, sheetMaterial, solidMaterial);
 
-              {bd.sheetsNeeded > 0 && (
-                <View style={styles.sheetsInfo}>
-                  <Text style={styles.sheetsText}>
-                    {bd.sheetsNeeded} sheet(s) @ {formatPrice(bd.pricePerSheet)}/sheet
-                  </Text>
-                </View>
-              )}
-            </View>
-          );
-        })}
+  const hasSheet = cutList.some((p) => p.category === 'sheet');
+  const hasSolid = cutList.some((p) => p.category === 'solid');
+  const groups: { title: string; group: CostLine['group'] }[] = [
+    { title: 'SOLID TIMBER', group: 'solid' },
+    { title: 'SHEET MATERIALS', group: 'sheet' },
+    { title: 'GLASS', group: 'glass' },
+    { title: 'HARDWARE', group: 'hardware' },
+  ];
 
-        {costEstimate?.solidBreakdown && costEstimate.solidBreakdown.length > 0 && (
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Timber Cost Estimate</Text>
+
+      {hasSolid && <Selector label="SOLID TIMBER" options={SOLID_MATERIALS} value={solidMaterial} onChange={setSolidMaterial} />}
+      {hasSheet && <Selector label="SHEET MATERIAL" options={SHEET_MATERIALS} value={sheetMaterial} onChange={setSheetMaterial} />}
+
+      <View style={styles.summaryBox}>
+        {error ? (
+          <Text style={styles.note} onPress={reload}>
+            Couldn't load prices ({error}). Tap to retry.
+          </Text>
+        ) : (
           <>
-            <Text style={[styles.sectionTitle, { marginTop: 16 }]}>SOLID TIMBER</Text>
-            {costEstimate.solidBreakdown.map((bd) => (
-              <View key={`solid-${bd.thickness}-${bd.widthMm}`} style={styles.requirementItem}>
-                <View style={styles.reqHeader}>
-                  <Text style={styles.thickness}>{bd.widthMm}mm x {bd.thickness}mm</Text>
-                  <View style={styles.reqHeaderRight}>
-                    <Text style={styles.reqPrice}>{formatPrice(bd.totalPrice)}</Text>
+            <View style={styles.priceRow}>
+              <Text style={styles.priceLabel}>Estimated cost</Text>
+              <Text style={styles.priceValue}>{estimate ? formatPrice(estimate.total) : '–'}</Text>
+            </View>
+            {estimate && estimate.total > 0 && (() => {
+              const split = groups
+                .map(({ title, group }, i) => ({
+                  title,
+                  value: estimate.lines.filter((l) => l.group === group).reduce((a, l) => a + (l.total ?? 0), 0),
+                  color: [colors.primary[400], colors.amber[500], colors.peach[200], colors.neutral[200]][i],
+                  hatch: [colors.primary[500], colors.amber[700], colors.peach[300], colors.neutral[300]][i],
+                }))
+                .filter((g) => g.value > 0);
+              return (
+                <>
+                  <HatchedProgress segments={split} height={14} style={{ marginTop: 14 }} />
+                  <View style={styles.legend}>
+                    {split.map((g) => (
+                      <View key={g.title} style={styles.legendItem}>
+                        <View style={[styles.legendDot, { backgroundColor: g.color }]} />
+                        <Text style={styles.legendText}>
+                          {g.title.charAt(0) + g.title.slice(1).toLowerCase()} {Math.round((g.value / estimate.total) * 100)}%
+                        </Text>
+                      </View>
+                    ))}
                   </View>
-                </View>
-                
-                <View style={styles.partsList}>
-                  {bd.parts.map((part) => (
-                    <View key={`solid-part-${part.name}`} style={styles.partRow}>
-                      <Text style={styles.partItem}>
-                        {part.qty}x {part.name}
-                      </Text>
-                      <Text style={styles.partCost}>{formatPrice(part.cost)}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ))}
+                </>
+              );
+            })()}
+            {estimate && (
+              <Text style={styles.note}>
+                {estimate.pricesFetchedAt
+                  ? `Prices from Savoy Timber, fetched ${formatDate(estimate.pricesFetchedAt)}, inc. VAT, before delivery.`
+                  : 'No supplier prices loaded yet. Run `pnpm prices:refresh`.'}
+                {estimate.usesSamplePrices ? ' Includes sample prices, not real ones.' : ''}
+                {estimate.unpriced ? ` ${estimate.unpriced} line(s) not fully priced: see notes below.` : ''}
+              </Text>
+            )}
           </>
         )}
       </View>
 
-      {loading && (
+      <View style={styles.requirementsList}>
+        {estimate &&
+          groups.map(({ title, group }) => {
+            const lines = estimate.lines.filter((l) => l.group === group);
+            if (lines.length === 0) return null;
+            return (
+              <View key={group}>
+                <Text style={styles.sectionTitle}>{title}</Text>
+                {lines.map((line, i) => (
+                  <LineCard key={`${group}-${line.section}-${i}`} line={line} />
+                ))}
+              </View>
+            );
+          })}
+      </View>
+
+      {isLoading && (
         <View style={styles.loadingOverlay}>
           <ActivityIndicator size="small" color={colors.accent} />
         </View>
@@ -212,52 +191,58 @@ export default function TimberPriceCard({ cutList, woodSpecies }: TimberPriceCar
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    padding: 18,
+    backgroundColor: colors.glass,
+    borderRadius: 28,
+    padding: 24,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: colors.cardBorder,
+    borderColor: colors.glassBorder,
     ...shadows.card,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 24,
+    fontWeight: '800',
+    fontStyle: 'italic',
     color: colors.text,
-    marginBottom: 16,
+    marginBottom: 18,
+    letterSpacing: -0.3,
   },
   categorySelector: {
     flexDirection: 'row',
-    marginBottom: 16,
+    flexWrap: 'wrap',
+    marginBottom: 18,
     gap: 8,
   },
   categoryButton: {
-    flex: 1,
     paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    backgroundColor: colors.background,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.inputBorder,
   },
   categoryButtonActive: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
+    backgroundColor: colors.primary[500],
+    borderColor: colors.primary[500],
+    ...shadows.button,
   },
   categoryText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  categoryTextActive: {
     color: colors.text,
   },
+  categoryTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
   summaryBox: {
-    backgroundColor: colors.backgroundWarm,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
+    backgroundColor: colors.peach[50],
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: colors.peach[200],
   },
   summaryRow: {
     flexDirection: 'row',
@@ -276,55 +261,79 @@ const styles = StyleSheet.create({
   priceRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    alignItems: 'flex-end',
   },
   priceLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: colors.text,
+    color: colors.textSecondary,
+    marginBottom: 8,
   },
   priceValue: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: colors.accent,
+    fontSize: 48,
+    lineHeight: 54,
+    fontWeight: '300',
+    color: colors.text,
+    letterSpacing: -1,
+    fontVariant: ['tabular-nums'],
+  },
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+    marginTop: 10,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  legendText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textSecondary,
   },
   note: {
     fontSize: 12,
     color: colors.textSecondary,
-    marginTop: 8,
-    fontStyle: 'italic',
+    marginTop: 10,
+    lineHeight: 17,
   },
   requirementsList: {
-    marginTop: 8,
+    marginTop: 4,
   },
   sectionTitle: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
-    color: colors.textLight,
-    letterSpacing: 1,
-    marginBottom: 12,
+    color: colors.textSecondary,
+    letterSpacing: 1.4,
+    marginBottom: 10,
+    marginTop: 4,
   },
   requirementItem: {
-    backgroundColor: colors.background,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
+    backgroundColor: colors.glassStrong,
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 10,
     borderWidth: 1,
     borderColor: colors.border,
   },
   reqHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 8,
   },
   thickness: {
     fontSize: 16,
     fontWeight: '700',
-    color: colors.primaryDark,
+    color: colors.text,
+    flexShrink: 1,
   },
   reqArea: {
     fontSize: 14,
@@ -337,9 +346,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   reqPrice: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.accent,
+    fontSize: 20,
+    fontWeight: '300',
+    color: colors.primary[600],
+    fontVariant: ['tabular-nums'],
   },
   partsList: {
     marginBottom: 8,
@@ -351,27 +361,26 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   partItem: {
-    fontSize: 12,
+    fontSize: 13,
     color: colors.textSecondary,
     flex: 1,
   },
   partCost: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: colors.text,
+    fontVariant: ['tabular-nums'],
   },
   sheetsInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 8,
+    paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     marginTop: 4,
+    gap: 4,
   },
   sheetsText: {
-    fontSize: 12,
-    color: colors.textSecondary,
+    fontSize: 13,
+    color: colors.text,
     fontWeight: '500',
   },
   moreParts: {
@@ -390,9 +399,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   matchedLabel: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    flex: 1,
+    fontSize: 12,
+    color: colors.primary[700],
+    fontWeight: '600',
   },
   matchedPrice: {
     fontSize: 13,
@@ -406,7 +415,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: 'rgba(255,255,255,0.7)',
-    borderRadius: 16,
+    borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
   },

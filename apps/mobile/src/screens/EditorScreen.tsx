@@ -1,23 +1,25 @@
-import React, { useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, SafeAreaView } from "react-native";
+import React, { useMemo, useState } from "react";
+import { View, Text, ScrollView, TouchableOpacity, SafeAreaView, StatusBar, useWindowDimensions } from "react-native";
 import Svg, { Rect, Line, Text as SvgText } from "react-native-svg";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp } from "@react-navigation/native";
 
-import { BoxSashWindow, Bookcase, Cabinet, PanelDoor } from "@carpenters-mate/geometry-engine";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
 import { BaseTemplate, BuildResult } from "../types";
 import { useTheme } from "../theme";
-import { Button, DimensionInput, SectionHeader, EmptyState } from "../components/ui";
+import { Backdrop, Button, Card, Heading, IconButton, PillTabs, SectionHeader } from "../components/ui";
+import { SizeFields, sizeErrors } from "../components/SizeFields";
 
 const TEMPLATES: Template[] = [
   new BoxSashWindow(),
   new Bookcase(),
   new Cabinet(),
   new PanelDoor(),
+  new PlantationShutter(),
 ];
 
-const TAB_LABELS = ["Box Sash", "Bookcase", "Cabinet", "Panel Door"];
+const TAB_LABELS = ["Box Sash", "Bookcase", "Cabinet", "Panel Door", "Shutters"];
 
 type RootStackParamList = {
   Home: undefined;
@@ -32,6 +34,8 @@ type Props = {
 
 export default function EditorScreen({ navigation, route }: Props) {
   const { colors, spacing, typography, radii, shadows } = useTheme();
+  const { width: winW } = useWindowDimensions();
+  const wide = winW >= 900;
 
   const routeTemplate = route.params?.template;
   const initialIdx = routeTemplate
@@ -55,94 +59,76 @@ export default function EditorScreen({ navigation, route }: Props) {
     setSelects(Object.fromEntries((t.selects ?? []).map((s) => [s.key, s.default])));
   };
 
+  const { width: screenW } = useWindowDimensions();
+  const errors = useMemo(() => sizeErrors(template, values, selects), [template, values, selects]);
+  const hasErrors = Object.keys(errors).length > 0;
+  const [buildError, setBuildError] = useState<string | null>(null);
+
   const handleCalculate = () => {
+    if (hasErrors) return;
     try {
       const result = template.build(values, selects);
+      setBuildError(null);
       navigation.navigate("Result", result as BuildResult);
     } catch (err) {
-      console.error("Build failed:", err);
+      setBuildError((err as Error).message);
     }
   };
 
-  const W = values.W ?? 900;
-  const H = values.H ?? 1200;
-  const SVG_MAX = 200;
+  // the preview keeps a sane shape while a size is half-typed or out of range
+  const sane = (v: number | undefined, fallback: number) => (v !== undefined && Number.isFinite(v) && v > 0 ? v : fallback);
+  const W = sane(values.W, 900);
+  const H = sane(values.H, 1200);
+  const SVG_MAX = wide ? 300 : 200;
   const scale = Math.min(SVG_MAX / Math.max(W, 1), SVG_MAX / Math.max(H, 1)) * 0.85;
   const fW = W * scale;
   const fH = H * scale;
   const PAD = 28;
   const svgW = fW + PAD * 2;
   const svgH = fH + PAD * 2;
-  const stileW = (template.defaults.stileWidth ?? 44) * scale;
-  const railW = (template.defaults.railWidth ?? 44) * scale;
+  const stileW = sane(values.stileWidth, template.defaults.stileWidth ?? 44) * scale;
+  const railW = sane(values.railWidth, template.defaults.railWidth ?? 44) * scale;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <View
-        style={{
-          flexDirection: "row",
-          backgroundColor: colors.surface,
-          paddingHorizontal: spacing.sm,
-          paddingVertical: spacing.xs,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-          gap: spacing.xs,
-          ...shadows.sm,
-        }}
-      >
-        {TEMPLATES.map((t, i) => (
-          <TouchableOpacity
-            key={t.id}
-            style={{
-              flex: 1,
-              paddingVertical: spacing.sm,
-              alignItems: "center",
-              borderRadius: radii.md,
-              backgroundColor:
-                selectedIdx === i ? colors.primary[500] : colors.neutral[100],
-            }}
-            onPress={() => handleTemplateChange(i)}
-            activeOpacity={0.7}
-          >
-            <Text
-              style={{
-                fontSize: typography.fontSize.xs,
-                fontWeight:
-                  selectedIdx === i
-                    ? typography.fontWeight.bold
-                    : typography.fontWeight.medium,
-                color:
-                  selectedIdx === i ? colors.neutral[0] : colors.textSecondary,
-              }}
-            >
-              {TAB_LABELS[i]}
-            </Text>
-          </TouchableOpacity>
-        ))}
+    <Backdrop>
+    <SafeAreaView style={{ flex: 1 }}>
+      <View style={{ paddingHorizontal: wide ? spacing.xl : spacing.md, paddingTop: (StatusBar.currentHeight ?? 0) + spacing.md, paddingBottom: spacing.md }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.md }}>
+          <IconButton icon="←" accessibilityLabel="Back" onPress={() => navigation.goBack()} />
+          <Heading light="Configure your" bold={template.name} size={wide ? 34 : 26} style={{ flex: 1 }} />
+        </View>
+        <PillTabs
+          stretch={!wide}
+          tabs={TEMPLATES.map((t, i) => ({ id: t.id, label: TAB_LABELS[i] }))}
+          value={template.id}
+          onChange={(id) => handleTemplateChange(TEMPLATES.findIndex((t) => t.id === id))}
+        />
       </View>
 
+      <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing["2xl"] }}
+        contentContainerStyle={{ padding: wide ? spacing.xl : spacing.md, paddingTop: 0, paddingRight: wide ? spacing.md : spacing.md, paddingBottom: spacing["2xl"] }}
         keyboardShouldPersistTaps="handled"
       >
+        <Card style={{ marginBottom: spacing.md }}>
         <SectionHeader title="Dimensions" />
-        <View style={{ marginBottom: spacing.lg }}>
-          {template.inputs.map((input) => (
-            <DimensionInput
-              key={input.key}
-              label={input.label}
-              value={values[input.key] ?? input.default}
-              onChange={(v) => setValues((prev) => ({ ...prev, [input.key]: v }))}
-              unit="mm"
-            />
-          ))}
+        <View>
+          <SizeFields
+            key={template.id}
+            template={template}
+            values={values}
+            errors={errors}
+            columns={screenW >= 768 ? 2 : 1}
+            onChange={(k, v) => setValues((prev) => ({ ...prev, [k]: v }))}
+          />
         </View>
 
+        </Card>
         {(template.selects ?? []).length > 0 && (
-          <>
+          <Card>
             <SectionHeader title="Materials" />
-            <View style={{ marginBottom: spacing.lg }}>
+            <View>
               {(template.selects ?? []).map((select) => (
                 <View key={select.key} style={{ marginBottom: spacing.md }}>
                   <Text
@@ -162,12 +148,13 @@ export default function EditorScreen({ navigation, route }: Props) {
                         <TouchableOpacity
                           key={opt.value}
                           style={{
-                            paddingVertical: spacing.sm,
-                            paddingHorizontal: spacing.md,
-                            borderRadius: radii.lg,
-                            borderWidth: 1.5,
+                            paddingVertical: 10,
+                            paddingHorizontal: spacing.md + 2,
+                            borderRadius: radii.full,
+                            borderWidth: 1,
                             borderColor: active ? colors.primary[500] : colors.inputBorder,
-                            backgroundColor: active ? colors.primary[50] : colors.surface,
+                            backgroundColor: active ? colors.primary[500] : colors.surface,
+                            ...(active ? shadows.button : shadows.none),
                           }}
                           onPress={() =>
                             setSelects((prev) => ({ ...prev, [select.key]: opt.value }))
@@ -177,9 +164,9 @@ export default function EditorScreen({ navigation, route }: Props) {
                           <Text
                             style={{
                               fontSize: typography.fontSize.sm,
-                              color: active ? colors.primary[600] : colors.text,
+                              color: active ? colors.neutral[0] : colors.text,
                               fontWeight: active
-                                ? typography.fontWeight.semibold
+                                ? typography.fontWeight.bold
                                 : typography.fontWeight.medium,
                             }}
                           >
@@ -192,21 +179,22 @@ export default function EditorScreen({ navigation, route }: Props) {
                 </View>
               ))}
             </View>
-          </>
+          </Card>
         )}
+      </ScrollView>
 
+      <View style={{ width: wide ? Math.min(420, winW * 0.36) : undefined, paddingHorizontal: wide ? 0 : spacing.md, paddingRight: wide ? spacing.xl : spacing.md, paddingBottom: spacing.md }}>
+        <Card variant="elevated" style={{ flex: wide ? 1 : undefined, padding: spacing.lg }}>
         <SectionHeader title="Preview" />
         <View
           style={{
-            backgroundColor: colors.backgroundWarm,
-            borderRadius: radii.xl,
-            borderWidth: 1,
-            borderColor: colors.border,
+            flex: wide ? 1 : undefined,
+            backgroundColor: colors.peach[50],
+            borderRadius: radii.lg,
             alignItems: "center",
             justifyContent: "center",
             padding: spacing.md,
-            marginBottom: spacing.lg,
-            ...shadows.sm,
+            marginBottom: spacing.md,
           }}
         >
           <Svg width={svgW} height={svgH}>
@@ -215,7 +203,7 @@ export default function EditorScreen({ navigation, route }: Props) {
               y={PAD}
               width={fW}
               height={fH}
-              stroke={colors.neutral[700]}
+              stroke={colors.primary[700]}
               strokeWidth={3}
               fill="none"
             />
@@ -323,21 +311,28 @@ export default function EditorScreen({ navigation, route }: Props) {
             </SvgText>
           </Svg>
         </View>
-      </ScrollView>
-
-      <View
-        style={{
-          backgroundColor: colors.surface,
-          borderTopWidth: 1,
-          borderTopColor: colors.border,
-          padding: spacing.md,
-          ...shadows.md,
-        }}
-      >
-        <Button variant="primary" size="lg" onPress={handleCalculate} style={{ alignSelf: "stretch" }}>
-          Calculate
+        <View style={{ flexDirection: "row", justifyContent: "space-around", marginBottom: spacing.md }}>
+          {[["Width", W], ["Height", H]].map(([l, v]) => (
+            <View key={l as string}>
+              <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.sm }}>{l}</Text>
+              <Text style={{ fontSize: 34, lineHeight: 40, fontWeight: "300", color: colors.text, fontVariant: ["tabular-nums"] }}>
+                {v}<Text style={{ fontSize: 13, fontWeight: "600", color: colors.textSecondary }}> mm</Text>
+              </Text>
+            </View>
+          ))}
+        </View>
+        {(hasErrors || buildError) && (
+          <Text style={{ color: colors.error.DEFAULT, fontWeight: "600", marginBottom: spacing.sm }}>
+            {buildError ?? `Fix ${Object.keys(errors).length === 1 ? "the highlighted size" : `${Object.keys(errors).length} highlighted sizes`} to calculate`}
+          </Text>
+        )}
+        <Button variant="primary" size="lg" onPress={handleCalculate} disabled={hasErrors} style={{ alignSelf: "stretch" }}>
+          Calculate cut list
         </Button>
+        </Card>
+      </View>
       </View>
     </SafeAreaView>
+    </Backdrop>
   );
 }

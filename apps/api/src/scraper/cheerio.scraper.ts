@@ -36,12 +36,23 @@ export class CheerioScraper {
         const sizeMatch = name.match(/(\d+(?:\.\d+)?\s*mm)/i);
         const size = sizeMatch ? sizeMatch[1] : 'Standard';
 
-        products.push({ type: name, size, price, priceUnit, productUrl, quickCode });
+        products.push({
+          type: name,
+          size,
+          price,
+          priceUnit,
+          productUrl,
+          quickCode,
+        });
       });
 
-      this.logger.log(`[CheerioScraper] Extracted ${products.length} products from ${url}`);
+      this.logger.log(
+        `[CheerioScraper] Extracted ${products.length} products from ${url}`,
+      );
     } catch (error) {
-      this.logger.error(`[CheerioScraper] Error scraping ${url}: ${error.message}`);
+      this.logger.error(
+        `[CheerioScraper] Error scraping ${url}: ${(error as Error).message}`,
+      );
     }
 
     return products;

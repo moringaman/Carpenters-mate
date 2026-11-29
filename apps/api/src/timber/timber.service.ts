@@ -1,17 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectRepository, InjectEntityManager } from '@nestjs/typeorm';
-import { Repository, Like, EntityManager } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, Like } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Timber, TimberCategory } from './timber.entity';
-import { ScraperOrchestrator } from '../scraper/scraper.orchestrator';
-import { ScrapedProduct } from '../scraper/scraper.types';
-
-const SCRAPE_URLS: { category: TimberCategory; url: string }[] = [
-  { category: TimberCategory.MDF, url: 'https://www.savoytimber.com/sheets/sheet-materials/mdf.html' },
-  { category: TimberCategory.PLYWOOD, url: 'https://www.savoytimber.com/sheets/sheet-materials/plywood.html' },
-  { category: TimberCategory.REDWOOD, url: 'https://www.savoytimber.com/timber-and-sheets/planed-all-round-and-t-and-g/redwood.html' },
-  { category: TimberCategory.WHITEWOOD, url: 'https://www.savoytimber.com/timber-and-sheets/planed-all-round-and-t-and-g/whitewood.html' },
-];
+import { ScraperService } from '../scraper/scraper.service';
 
 @Injectable()
 export class TimberService {
@@ -20,47 +12,12 @@ export class TimberService {
   constructor(
     @InjectRepository(Timber)
     private readonly timberRepository: Repository<Timber>,
-    @InjectEntityManager()
-    private readonly entityManager: EntityManager,
-    private readonly scraperOrchestrator: ScraperOrchestrator,
+    private readonly scraperService: ScraperService,
   ) {}
 
-  async scrapeAllPages(): Promise<void> {
-    this.logger.log('Starting daily timber scrape...');
-
-    for (const { category, url } of SCRAPE_URLS) {
-      try {
-        this.logger.log(`Scraping ${category} from ${url}`);
-        const products = await this.scraperOrchestrator.scrape(url);
-        await this.saveTimberProducts(category, products);
-        this.logger.log(`Saved ${products.length} products for ${category}`);
-      } catch (error) {
-        this.logger.error(`Failed to scrape ${category}: ${error.message}`);
-      }
-    }
-
-    this.logger.log('Daily timber scrape completed');
-  }
-
-  private async saveTimberProducts(category: TimberCategory, products: ScrapedProduct[]): Promise<void> {
-    await this.entityManager.transaction(async (manager) => {
-      const existing = await manager.find(Timber, { where: { category } });
-      const existingMap = new Map(existing.map(e => [e.quickCode, e]));
-      const seenCodes = new Set<string>();
-
-      for (const product of products) {
-        seenCodes.add(product.quickCode);
-        const entity = existingMap.get(product.quickCode) ?? manager.create(Timber);
-        Object.assign(entity, { ...product, category, isAvailable: true });
-        await manager.save(Timber, entity);
-      }
-
-      for (const [code, entity] of existingMap) {
-        if (!seenCodes.has(code)) {
-          await manager.save(Timber, { ...entity, isAvailable: false });
-        }
-      }
-    });
+  /** Fetch current supplier prices (see ScraperService). */
+  async scrapeAllPages() {
+    return this.scraperService.scrapeAllPages();
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_1AM)
@@ -78,7 +35,7 @@ export class TimberService {
 
   async findByCategory(category: TimberCategory): Promise<Timber[]> {
     return this.timberRepository.find({
-      where: { category },
+      where: { category, isAvailable: true },
       order: { price: 'ASC' },
     });
   }
@@ -117,17 +74,24 @@ export class TimberService {
     const result = await this.timberRepository
       .createQueryBuilder('timber')
       .select('DISTINCT timber.category', 'category')
-      .getRawMany();
+      .getRawMany<{ category: string }>();
     return result.map((r) => r.category);
   }
 
-  async getScrapeHealth(): Promise<{ status: 'ok' | 'stale' | 'error'; lastScrape: string | null; categoryCounts: Record<string, number>; nextScheduled: string }> {
+  async getScrapeHealth(): Promise<{
+    status: 'ok' | 'stale' | 'error';
+    lastScrape: string | null;
+    categoryCounts: Record<string, number>;
+    nextScheduled: string;
+  }> {
     const latest = await this.getLatestScrapeDate();
     const categories = await this.getCategories();
     const categoryCounts: Record<string, number> = {};
 
     for (const cat of categories) {
-      const count = await this.timberRepository.count({ where: { category: cat as any } });
+      const count = await this.timberRepository.count({
+        where: { category: cat as TimberCategory },
+      });
       categoryCounts[cat] = count;
     }
 

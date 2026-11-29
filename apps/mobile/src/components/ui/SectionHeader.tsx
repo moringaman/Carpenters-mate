@@ -8,15 +8,16 @@ interface SectionHeaderProps {
   count?: number;
 }
 
+/** Small grey caps label with an optional peach count chip and an orange action link. */
 export function SectionHeader({ title, action, count }: SectionHeaderProps) {
-  const theme = useTheme();
+  const { colors, spacing, typography, radii } = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: theme.spacing.sm }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs }}>
-        <Text style={{ fontSize: theme.typography.fontSize.lg, fontWeight: theme.typography.fontWeight.semibold, color: theme.colors.neutral[900] }}>{title}</Text>
-        {count !== undefined && <View style={{ backgroundColor: theme.colors.neutral[200], borderRadius: theme.radii.full, paddingHorizontal: 6, paddingVertical: 2 }}><Text style={{ fontSize: theme.typography.fontSize.xs, color: theme.colors.neutral[600] }}>{count}</Text></View>}
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.sm, marginBottom: spacing.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Text style={{ fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.bold, color: colors.textSecondary, letterSpacing: typography.letterSpacing.caps, textTransform: 'uppercase' }}>{title}</Text>
+        {count !== undefined && <View style={{ backgroundColor: colors.peach[200], borderRadius: radii.full, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ fontSize: typography.fontSize.xs, fontWeight: '700', color: colors.primary[700] }}>{count}</Text></View>}
       </View>
-      {action && <TouchableOpacity onPress={action.onPress}><Text style={{ fontSize: theme.typography.fontSize.sm, color: theme.colors.primary[500] }}>{action.label}</Text></TouchableOpacity>}
+      {action && <TouchableOpacity onPress={action.onPress}><Text style={{ fontSize: typography.fontSize.sm, fontWeight: '600', color: colors.primary[600] }}>{action.label}</Text></TouchableOpacity>}
     </View>
   );
 }

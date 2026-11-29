@@ -6,161 +6,177 @@ import {
   StyleSheet,
   SafeAreaView,
   ScrollView,
+  useWindowDimensions,
+  StatusBar,
 } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
-import { BoxSashTemplate } from "../templates/BoxSashTemplate";
-import { BookcaseTemplate } from "../templates/BookcaseTemplate";
-import { CabinetTemplate } from "../templates/CabinetTemplate";
-import { PanelDoorTemplate } from "../templates/PanelDoorTemplate";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
+import type { Template } from "@carpenters-mate/geometry-engine";
 import { BaseTemplate } from "../types";
-import { colors, shadows } from "../theme";
+import { colors, gradients, radii, shadows } from "../theme";
+import { Backdrop, Gradient, Heading, HatchedProgress, Stat } from "../components/ui";
 
 type RootStackParamList = {
   Home: undefined;
   Editor: { template: BaseTemplate };
   Result: any;
+  Model: { templateId?: string } | undefined;
 };
 
 type Props = {
   navigation: NativeStackNavigationProp<RootStackParamList, "Home">;
 };
 
-const templates: BaseTemplate[] = [BoxSashTemplate, BookcaseTemplate, CabinetTemplate, PanelDoorTemplate];
+// Template metadata comes straight from the geometry engine (single source of truth).
+const templates: BaseTemplate[] = ([new BoxSashWindow(), new Bookcase(), new Cabinet(), new PanelDoor(), new PlantationShutter()] as Template[]).map(
+  ({ id, name, description, inputs, selects, defaults }) => ({ id, name, description, inputs, selects, defaults })
+);
+
+const FEATURED = [
+  ["cabinet", "Face-Frame Cabinet", "🗄️", "Doors, shelves and face frame"],
+  ["box-sash", "Box Sash Window", "🪟", "Sashes, box, weights and glass"],
+  ["plantation-shutter", "Plantation Shutters", "🪵", "Louvres, frames and bi-folds"],
+] as const;
+
+const iconFor = (id: string) =>
+  id.includes("sash") ? "🪟" : id.includes("bookcase") ? "📚" : id.includes("cabinet") ? "🗄️" : id.includes("shutter") ? "🪵" : "🚪";
 
 export default function HomeScreen({ navigation }: Props) {
+  const { width } = useWindowDimensions();
+  const wide = width >= 900;
+  const cols = width >= 1100 ? 3 : width >= 700 ? 2 : 1;
+  const totalParams = templates.reduce((n, t) => n + t.inputs.length, 0);
+
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <Text style={styles.title}>TimberScale</Text>
-          <Text style={styles.subtitle}>Parametric Cut Lists</Text>
-          <View style={styles.divider} />
-        </View>
-
-        <Text style={styles.sectionTitle}>Select a Template</Text>
-
-        {templates.map((template) => (
-          <TouchableOpacity
-            key={template.id}
-            style={styles.card}
-            activeOpacity={0.7}
-            onPress={() => navigation.navigate("Editor", { template })}
-          >
-            <View style={styles.cardIcon}>
-              <Text style={styles.cardIconText}>
-                {template.id.includes("sash") ? "🪟" : template.id.includes("bookcase") ? "📚" : template.id.includes("cabinet") ? "🗄️" : "🚪"}
-              </Text>
-            </View>
-            <View style={styles.cardContent}>
-              <Text style={styles.cardTitle}>{template.name}</Text>
-              <Text style={styles.cardDesc}>{template.description}</Text>
-              <View style={styles.cardMeta}>
-                <Text style={styles.cardMetaText}>
-                  {template.inputs.length} parameters
-                </Text>
+    <Backdrop>
+      <SafeAreaView style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={[styles.content, { paddingTop: (StatusBar.currentHeight ?? 0) + 20 }, wide && { paddingHorizontal: 40 }]}>
+          <View style={styles.topBar}>
+            <View style={styles.brand}>
+              <Gradient colors={gradients.accent} direction="diagonal" style={styles.brandMark}>
+                <Text style={styles.brandMarkText}>CM</Text>
+              </Gradient>
+              <View>
+                <Text style={styles.brandName}>Carpenter's Mate</Text>
+                <Text style={styles.brandSub}>Joinery build plans</Text>
               </View>
             </View>
-            <Text style={styles.cardArrow}>→</Text>
-          </TouchableOpacity>
-        ))}
+          </View>
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            Choose a template to generate your cut list
-          </Text>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+          <Heading light="Plan, cut and" bold="build to size" size={wide ? 44 : 34} style={{ marginBottom: 6 }} />
+          <Text style={styles.lede}>Pick a design, enter your sizes and get a 3D model, cut list, costs and build steps.</Text>
+
+          <View style={[styles.heroRow, { flexDirection: wide ? "row" : "column" }]}>
+            <View style={[styles.hero, wide && { flex: 0.9 }]}>
+              <Gradient colors={["rgba(255,255,255,0.95)", "rgba(255,255,255,0.7)", "rgba(246,217,196,0.85)", "rgba(242,193,78,0.55)"]} locations={[0, 0.45, 0.8, 1]} style={StyleSheet.absoluteFill} />
+              <Text style={styles.heroLabel}>3D build plans</Text>
+              <Stat value={FEATURED.length} unit={`of ${templates.length}`} size="xl" />
+              <Text style={styles.heroCaption}>designs have a full 3D model with exploded view and step-by-step build.</Text>
+              <HatchedProgress value={FEATURED.length / templates.length} height={16} style={{ marginTop: 18 }} />
+              <View style={styles.heroStats}>
+                <Stat value={templates.length} label="Designs" size="md" />
+                <Stat value={totalParams} label="Adjustable sizes" size="md" />
+              </View>
+            </View>
+
+            <View style={[{ gap: 14 }, wide && { flex: 1.1 }]}>
+              {FEATURED.map(([id, title, icon, blurb]) => (
+                <TouchableOpacity
+                  key={id}
+                  style={[styles.card, styles.featureCard]}
+                  activeOpacity={0.85}
+                  onPress={() => navigation.navigate("Model", { templateId: id })}
+                >
+                  <Gradient colors={gradients.peach} direction="diagonal" style={styles.cardIcon}>
+                    <Text style={styles.cardIconText}>{icon}</Text>
+                  </Gradient>
+                  <View style={styles.cardContent}>
+                    <Text style={styles.cardTitle}>{title}</Text>
+                    <Text style={styles.cardDesc}>{blurb} · orbit, explode, tap parts for sizes</Text>
+                  </View>
+                  <View style={styles.chip3d}><Text style={styles.chip3dText}>3D</Text></View>
+                  <View style={styles.arrowBtn}>
+                    <Text style={styles.arrowText}>↗</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          <Text style={styles.sectionTitle}>Cut lists · all designs</Text>
+          <View style={styles.grid}>
+            {templates.map((template) => (
+              <View key={template.id} style={{ width: `${100 / cols}%`, padding: 7 }}>
+                <TouchableOpacity
+                  style={[styles.card, styles.gridCard]}
+                  activeOpacity={0.85}
+                  onPress={() => navigation.navigate("Editor", { template })}
+                >
+                  <View style={styles.gridTop}>
+                    <View style={styles.cardIconSmall}><Text style={{ fontSize: 24 }}>{iconFor(template.id)}</Text></View>
+                    <View style={styles.roundBtn}><Text style={styles.roundBtnText}>↗</Text></View>
+                  </View>
+                  <Text style={styles.cardTitle}>{template.name}</Text>
+                  <Text style={styles.cardDesc} numberOfLines={2}>{template.description}</Text>
+                  <View style={styles.cardMeta}>
+                    <Text style={styles.cardMetaText}>{template.inputs.filter((i) => !i.advanced).length} sizes</Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </Backdrop>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 20, paddingTop: 16 },
-  header: { marginBottom: 24 },
-  title: { 
-    fontSize: 36, 
-    fontWeight: "800", 
-    color: colors.accent,
-    letterSpacing: -1,
+  content: { padding: 24, paddingTop: 20, paddingBottom: 48 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 28 },
+  brand: { flexDirection: "row", alignItems: "center", gap: 12 },
+  brandMark: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  brandMarkText: { color: "#fff", fontWeight: "800", fontSize: 15, letterSpacing: 0.5 },
+  brandName: { fontSize: 17, fontWeight: "800", color: colors.text },
+  brandSub: { fontSize: 13, color: colors.textSecondary },
+  lede: { fontSize: 16, color: colors.textSecondary, maxWidth: 560, lineHeight: 23, marginBottom: 24 },
+  heroRow: { gap: 16, marginBottom: 32 },
+  hero: {
+    borderRadius: radii.xl, padding: 28, overflow: "hidden",
+    borderWidth: 1, borderColor: colors.glassBorder, backgroundColor: colors.glass, ...shadows.md,
   },
-  subtitle: { 
-    fontSize: 16, 
-    color: colors.textSecondary, 
-    marginTop: 4,
-    marginBottom: 16,
-  },
-  divider: {
-    height: 4,
-    width: 60,
-    backgroundColor: colors.accent,
-    borderRadius: 2,
-  },
-  sectionTitle: { 
-    fontSize: 13, 
-    fontWeight: "700", 
-    color: colors.textLight, 
-    marginBottom: 16, 
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
+  heroLabel: { fontSize: 13, fontWeight: "700", color: colors.textSecondary, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 6 },
+  heroCaption: { fontSize: 15, color: colors.textSecondary, lineHeight: 21, maxWidth: 360, marginTop: 4 },
+  heroStats: { flexDirection: "row", gap: 40, marginTop: 22 },
+  sectionTitle: {
+    fontSize: 12, fontWeight: "700", color: colors.textSecondary, marginBottom: 8, marginLeft: 2,
+    letterSpacing: 1.4, textTransform: "uppercase",
   },
   card: {
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 16,
-    flexDirection: "row",
-    alignItems: "center",
+    backgroundColor: colors.glass,
+    borderRadius: radii.lg,
+    padding: 18,
     borderWidth: 1,
-    borderColor: colors.cardBorder,
+    borderColor: colors.glassBorder,
     ...shadows.card,
   },
-  cardIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 12,
-    backgroundColor: colors.backgroundWarm,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 16,
-  },
+  featureCard: { flexDirection: "row", alignItems: "center", flex: 1 },
+  cardIcon: { width: 60, height: 60, borderRadius: 30, justifyContent: "center", alignItems: "center", marginRight: 16 },
   cardIconText: { fontSize: 28 },
   cardContent: { flex: 1 },
-  cardTitle: { 
-    fontSize: 18, 
-    fontWeight: "700", 
-    color: colors.text,
-    marginBottom: 4,
-  },
-  cardDesc: { 
-    fontSize: 14, 
-    color: colors.textSecondary, 
-    marginBottom: 8,
-    lineHeight: 20,
-  },
-  cardMeta: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.backgroundWarm,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  cardMetaText: { 
-    fontSize: 12, 
-    color: colors.textSecondary,
-    fontWeight: "500",
-  },
-  cardArrow: {
-    fontSize: 20,
-    color: colors.accent,
-    fontWeight: "600",
-    marginLeft: 8,
-  },
-  footer: { marginTop: 24, alignItems: "center" },
-  footerText: { 
-    fontSize: 14, 
-    color: colors.textLight,
-    textAlign: "center",
-  },
+  cardTitle: { fontSize: 18, fontWeight: "600", color: colors.text, marginBottom: 3, letterSpacing: -0.2 },
+  cardDesc: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
+  chip3d: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full, backgroundColor: colors.peach[200], marginHorizontal: 12 },
+  chip3dText: { fontSize: 12, fontWeight: "800", color: colors.primary[700] },
+  arrowBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, ...shadows.sm },
+  arrowText: { color: colors.text, fontSize: 18, fontWeight: "600" },
+  grid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -7 },
+  gridCard: { minHeight: 180 },
+  gridTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 },
+  cardIconSmall: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.peach[100], alignItems: "center", justifyContent: "center" },
+  roundBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.glassStrong, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  roundBtnText: { fontSize: 16, color: colors.text },
+  cardMeta: { alignSelf: "flex-start", backgroundColor: colors.glassStrong, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radii.full, marginTop: 12, borderWidth: 1, borderColor: colors.border },
+  cardMetaText: { fontSize: 12, color: colors.textSecondary, fontWeight: "600" },
 });

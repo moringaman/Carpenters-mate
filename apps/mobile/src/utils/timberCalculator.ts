@@ -1,4 +1,4 @@
-import { CutPart, PartCategory, TimberCategory } from '../types';
+import { CutPart, PartCategory } from '../types';
 
 export interface SheetRequirement {
   thickness: number;

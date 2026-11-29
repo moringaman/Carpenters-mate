@@ -9,7 +9,16 @@
     "type-check": "turbo run type-check",
     "test": "turbo run test",
     "build": "turbo run build",
-    "dev": "turbo run dev --parallel"
+    "dev": "turbo run dev",
+    "dev:api": "turbo run dev --filter=@carpenters-mate/api",
+    "dev:mobile": "pnpm --filter @carpenters-mate/mobile start",
+    "android": "pnpm --filter @carpenters-mate/mobile android",
+    "web": "pnpm --filter @carpenters-mate/mobile web",
+    "emulator:tablet": "${ANDROID_HOME:-$HOME/Android/Sdk}/emulator/emulator -avd Pixel_Tablet -gpu swiftshader_indirect -crash-report-mode never",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose down",
+    "db:seed": "pnpm --filter @carpenters-mate/api seed",
+    "prices:refresh": "pnpm --filter @carpenters-mate/api prices:refresh"
   },
   "devDependencies": {
     "turbo": "^2.9.18",

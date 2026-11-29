@@ -1,0 +1,562 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar, useWindowDimensions } from "react-native";
+import { RouteProp, useNavigation } from "@react-navigation/native";
+import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter, cutLength, cutListFromModel } from "@carpenters-mate/geometry-engine";
+import { InputError, validateInputs } from "@carpenters-mate/geometry-engine";
+import type { Template } from "@carpenters-mate/geometry-engine";
+import type { AssemblyModel, CameraPreset, Feature, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
+
+import { AssemblyViewer, ViewerHandle, colorFor, explodeOffset } from "../components/model/AssemblyViewer";
+import { Slider } from "../components/model/Slider";
+import { SizeFields } from "../components/SizeFields";
+import { useTheme } from "../theme";
+import { Gradient, Heading, HatchedProgress, IconButton, PillTabs } from "../components/ui";
+
+const TEMPLATES: Template[] = [new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor()];
+
+/** Louvre slider: 0 = open (blades level) … 1 = closed. */
+const MAX_TILT = 80;
+
+export type ModelParams = {
+  templateId?: string;
+  inputs?: Record<string, number>;
+  selects?: Record<string, string>;
+};
+
+type Props = { route: RouteProp<{ Model: ModelParams | undefined }, "Model"> };
+
+type PanelTab = "parts" | "sizes" | "steps" | "cut";
+
+/** Below this width the viewport and panel stack vertically (phones, portrait). */
+const WIDE_BREAKPOINT = 768;
+
+const fmt = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1));
+const dims = (p: { length: number; width: number; thickness: number }) =>
+  `${fmt(p.length)} × ${fmt(p.width)} × ${fmt(p.thickness)}`;
+
+export default function ModelScreen({ route }: Props) {
+  const { colors, spacing, typography, radii, shadows, gradients } = useTheme();
+  const navigation = useNavigation();
+  const { width, height } = useWindowDimensions();
+  const wide = width >= WIDE_BREAKPOINT;
+
+  const params = route.params ?? {};
+  const template = TEMPLATES.find((t) => t.id === (params.templateId ?? "cabinet")) ?? TEMPLATES[0];
+
+  // Options (layout, frame, species…) can be changed live on this screen.
+  const [selects, setSelects] = useState<Record<string, string>>(
+    () => ({ ...Object.fromEntries((template.selects ?? []).map((s) => [s.key, s.default])), ...(params.selects ?? {}) }),
+  );
+  // Sizes can be edited live too: `values` follows the fields, `applied` follows
+  // it ~300 ms later (only while every value is in range) and drives the model.
+  const [values, setValues] = useState<Record<string, number>>(
+    () => ({ ...Object.fromEntries(template.inputs.map((i) => [i.key, i.default])), ...(params.inputs ?? {}) }),
+  );
+  const [applied, setApplied] = useState(values);
+  const rangeErrors = useMemo(
+    () => Object.fromEntries(validateInputs(template.inputs, values).map((p) => [p.key, p.message])) as Record<string, string>,
+    [template, values],
+  );
+  useEffect(() => {
+    if (Object.keys(rangeErrors).length) return;
+    const t = setTimeout(() => setApplied(values), 300);
+    return () => clearTimeout(t);
+  }, [values, rangeErrors]);
+
+  // A size or option the template rejects keeps the last good model on screen with the reason.
+  const lastGood = useRef<AssemblyModel | null>(null);
+  const { model, error, errorKey } = useMemo((): { model: AssemblyModel | null; error?: string; errorKey?: string } => {
+    if (!template.model) return { model: null };
+    try {
+      const m = template.model(applied, selects);
+      lastGood.current = m;
+      return { model: m };
+    } catch (e) {
+      const key = e instanceof InputError && template.inputs.some((i) => i.key === e.key) ? e.key : "_";
+      return { model: lastGood.current, error: (e as Error).message, errorKey: key };
+    }
+  }, [template, applied, selects]);
+  const sizeFieldErrors = useMemo(() => {
+    const out = { ...rangeErrors };
+    if (error && errorKey && values === applied) out[errorKey] = error;
+    return out;
+  }, [rangeErrors, error, errorKey, values, applied]);
+  const resetSizes = () => {
+    const d = Object.fromEntries(template.inputs.map((i) => [i.key, i.default]));
+    setValues(d); setApplied(d);
+  };
+
+  const viewer = useRef<ViewerHandle>(null);
+  const [explode, setExplode] = useState(0);
+  const [tilt, setTilt] = useState(0.2);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<PanelTab>("parts");
+  const [stepIdx, setStepIdx] = useState(0);
+  const [preset, setPreset] = useState<CameraPreset>("iso");
+  const [zoom, setZoom] = useState(100);
+  /** Part the camera is framed on ("Zoom to part"); followed as the model explodes. */
+  const [framedId, setFramedId] = useState<string | null>(null);
+
+  const steps = model?.steps ?? [];
+  useEffect(() => { if (stepIdx > 0 && stepIdx >= steps.length) setStepIdx(Math.max(0, steps.length - 1)); }, [steps.length]);
+  const inSteps = tab === "steps" && steps.length > 0;
+  const step = inSteps ? steps[stepIdx] : undefined;
+
+  const goPreset = (p: CameraPreset, focus?: Vec3) => { setPreset(p); setFramedId(null); viewer.current?.setPreset(p, focus); };
+  /** "id" frames a part; "id#n" frames feature n of that part. */
+  const frameTarget = (target: string, keepDistance?: boolean) => {
+    const [id, f] = target.split("#");
+    if (f !== undefined) viewer.current?.frameFeature(id, Number(f), { keepDistance });
+    else viewer.current?.frameParts([id], { keepDistance });
+  };
+  const zoomTo = (target: string) => { setFramedId(target); frameTarget(target); };
+  // A close-up follows its part as the model explodes: shift the focus by the
+  // explode offset of the step part nearest to it.
+  const twoStage = useMemo(() => !!model?.parts.some((p) => p.explode2), [model]);
+  const stepFocus = (): Vec3 | undefined => {
+    if (!step?.focus || !model) return step?.focus;
+    const f = step.focus;
+    const ids = new Set([...step.adds, ...step.joints.flatMap((jid) => model.joints.find((j) => j.id === jid)?.parts ?? [])]);
+    const candidates = model.parts.filter((p) => ids.size === 0 || ids.has(p.id));
+    const near = candidates.reduce((a, b) =>
+      Math.hypot(...b.position.map((v, i) => v - f[i])) < Math.hypot(...a.position.map((v, i) => v - f[i])) ? b : a);
+    const o = explodeOffset(near, explode, twoStage);
+    return [f[0] + o[0], f[1] + o[1], f[2] + o[2]];
+  };
+  useEffect(() => { if (step) goPreset(step.camera, stepFocus()); }, [step?.n]);
+  useEffect(() => {
+    if (framedId) frameTarget(framedId, true);
+    else if (step?.focus) viewer.current?.setPreset(step.camera, stepFocus());
+  }, [explode]);
+
+  // Step visibility: earlier steps faded, current step highlighted, later hidden.
+  const { highlightIds, fadedIds, hiddenIds } = useMemo(() => {
+    if (!step || !model) return { highlightIds: undefined, fadedIds: undefined, hiddenIds: undefined };
+    const earlier = new Set(steps.slice(0, stepIdx).flatMap((s) => s.adds));
+    const current = new Set(step.adds);
+    // A step that only joins parts (adds none) highlights the parts its joints connect.
+    if (current.size === 0) {
+      step.joints.forEach((jid) => model.joints.find((j) => j.id === jid)?.parts.forEach((p) => current.add(p)));
+    }
+    const hidden = new Set(model.parts.map((p) => p.id).filter((id) => !earlier.has(id) && !current.has(id)));
+    current.forEach((id) => earlier.delete(id));
+    return { highlightIds: current, fadedIds: earlier, hiddenIds: hidden };
+  }, [step, stepIdx, model]);
+
+  const selected = model?.parts.find((p) => p.id === selectedId) ?? null;
+  const onSelect = (id: string | null) => {
+    setSelectedId(id);
+    if (id && tab === "cut") setTab("parts");
+  };
+
+  if (!model) {
+    return (
+      <View style={[styles.fill, { alignItems: "center", justifyContent: "center", backgroundColor: colors.background }]}>
+        <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.lg }}>
+          {error ? `Can't build this ${template.name.toLowerCase()}: ${error}` : `3D model is not available for ${template.name} yet.`}
+        </Text>
+        {error && (
+          <TouchableOpacity
+            onPress={() => { setSelects(Object.fromEntries((template.selects ?? []).map((s) => [s.key, s.default]))); resetSizes(); }}
+            style={{ marginTop: spacing.md, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.accent }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "700" }}>Reset options and sizes</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  }
+
+  const chip = (label: string, active: boolean, onPress: () => void, key?: string) => (
+    <TouchableOpacity
+      key={key ?? label}
+      onPress={onPress}
+      style={{
+        paddingHorizontal: spacing.md, paddingVertical: 9, borderRadius: radii.full,
+        backgroundColor: active ? colors.primary[500] : colors.glassStrong,
+        borderWidth: 1, borderColor: active ? colors.primary[500] : colors.glassBorder, marginRight: spacing.xs,
+        ...(active ? shadows.button : shadows.sm),
+      }}
+    >
+      <Text style={{ color: active ? "#fff" : colors.text, fontWeight: active ? "700" : "600", fontSize: typography.fontSize.sm }}>{label}</Text>
+    </TouchableOpacity>
+  );
+
+  // ── Viewport ────────────────────────────────────────────────────────────
+  const viewport = (
+    <View style={[wide ? { flex: 0.66 } : { height: Math.max(320, height * 0.5) }, { margin: spacing.md, marginRight: wide ? 0 : spacing.md, borderRadius: radii.xl, overflow: "hidden", borderWidth: 1, borderColor: colors.glassBorder, ...shadows.md }]}>
+      <View style={styles.fill}>
+        <AssemblyViewer
+          ref={viewer}
+          model={model}
+          explode={explode}
+          selectedId={selectedId}
+          highlightIds={highlightIds}
+          fadedIds={fadedIds}
+          hiddenIds={hiddenIds}
+          dimensions={step?.dimensions}
+          onSelect={onSelect}
+          tiltAngle={tilt * MAX_TILT}
+          onZoomChange={setZoom}
+        />
+      </View>
+      {/* Zoom controls: big targets for a tablet */}
+      <View pointerEvents="box-none" style={[styles.zoomCol, { top: spacing.md, right: spacing.md }]}>
+        <ZoomButton label="+" onPress={() => viewer.current?.zoomBy(1.5)} accessibilityLabel="Zoom in" />
+        <ZoomButton label="−" onPress={() => viewer.current?.zoomBy(1 / 1.5)} accessibilityLabel="Zoom out" />
+        <ZoomButton label="Fit" small onPress={() => { setFramedId(null); viewer.current?.fit(); }} accessibilityLabel="Fit the whole model" />
+        <View style={[styles.zoomBadge, { borderRadius: radii.full, ...shadows.sm }]}>
+          <Text style={{ fontWeight: "700", color: colors.text, fontVariant: ["tabular-nums"], fontSize: 13 }}>
+            {zoom >= 1000 ? `${(zoom / 100).toFixed(0)}×` : `${zoom}%`}
+          </Text>
+        </View>
+      </View>
+      {/* Overlay toolbar */}
+      <View pointerEvents="box-none" style={[styles.overlayTop, { padding: spacing.md }]}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+        <IconButton icon="←" accessibilityLabel="Back" onPress={() => navigation.goBack()} />
+        <PillTabs
+          size="sm"
+          tabs={(["front", "back", "top", "iso"] as CameraPreset[]).map((p) => ({ id: p, label: p[0].toUpperCase() + p.slice(1) }))}
+          value={preset as CameraPreset}
+          onChange={(p) => goPreset(p)}
+          style={{ backgroundColor: "rgba(255,255,255,0.55)" }}
+        />
+        </View>
+        <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs, marginTop: 8, marginLeft: 6 }}>
+          Drag to orbit · pinch or double-tap to zoom · two fingers to pan · tap a part
+        </Text>
+      </View>
+      <View style={[styles.overlayBottom, { margin: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, borderRadius: radii.xl, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassBorder, ...shadows.md }]}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" }}>
+          <Text style={{ fontWeight: "700", color: colors.textSecondary, fontSize: typography.fontSize.sm }}>Explode</Text>
+          <Text style={{ color: colors.text, fontWeight: "300", fontSize: 30, lineHeight: 34, fontVariant: ["tabular-nums"] }}>{Math.round(explode * 100)}<Text style={{ fontSize: 13, fontWeight: "600", color: colors.textSecondary }}> %</Text></Text>
+        </View>
+        <Slider value={explode} onChange={setExplode} color={colors.primary[500]} trackColor={colors.peach[200]} />
+        {model.parts.some((p) => p.tilt) && (
+          <>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: spacing.sm }}>
+              <Text style={{ fontWeight: "700", color: colors.textSecondary, fontSize: typography.fontSize.sm }}>Louvres</Text>
+              <Text style={{ color: colors.text, fontWeight: "600" }}>{tilt < 0.05 ? "Open" : tilt > 0.95 ? "Closed" : `${Math.round(tilt * MAX_TILT)}°`}</Text>
+            </View>
+            <Slider value={tilt} onChange={setTilt} color={colors.amber[500]} trackColor={colors.peach[200]} />
+          </>
+        )}
+      </View>
+    </View>
+  );
+
+  // ── Right-hand panel ────────────────────────────────────────────────────
+  const optionsBlock = (template.selects ?? []).length > 0 && (
+    <View style={{ marginBottom: spacing.md }}>
+      {(template.selects ?? []).map((sel) => (
+        <View key={sel.key} style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
+          <Text style={{ width: 110, color: colors.textSecondary, fontWeight: "600" }}>{sel.label}</Text>
+          {sel.options.map((o) => chip(o.label, selects[sel.key] === o.value, () => {
+            setSelects({ ...selects, [sel.key]: o.value });
+            setSelectedId(null);
+            setStepIdx(0);
+          }, `${sel.key}-${o.value}`))}
+        </View>
+      ))}
+    </View>
+  );
+
+  const partsTab = (
+    <>
+      {optionsBlock}
+      {selected ? <PartDetail part={selected} model={model} onZoom={zoomTo} framed={framedId} /> : (
+        <Text style={{ color: colors.textSecondary, marginBottom: spacing.md }}>Tap a part in the model or the list to see its size.</Text>
+      )}
+      {groupParts(model.parts).map(([group, parts]) => (
+        <View key={group} style={{ marginBottom: spacing.md }}>
+          <Text style={styles.groupTitle}>{group.replace("-", " ")}</Text>
+          {parts.map((p) => (
+            <TouchableOpacity
+              key={p.id}
+              onPress={() => setSelectedId(p.id === selectedId ? null : p.id)}
+              style={[styles.row, { backgroundColor: p.id === selectedId ? colors.primary[100] : colors.glass, borderColor: p.id === selectedId ? colors.primary[300] : colors.glassBorder }]}
+            >
+              <View style={[styles.swatch, { backgroundColor: colorFor(p.material) }]} />
+              <Text style={{ flex: 1, color: colors.text, fontWeight: "600" }}>{p.name}</Text>
+              <Text style={{ color: colors.textSecondary, fontVariant: ["tabular-nums"] }}>{dims(p.size)}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ))}
+    </>
+  );
+
+  const sizesTab = (
+    <>
+      <Text style={{ color: colors.textSecondary, marginBottom: spacing.md }}>
+        Change a size and the model and cut list rebuild as you type.
+      </Text>
+      <SizeFields
+        template={template}
+        values={values}
+        errors={sizeFieldErrors}
+        compact
+        columns={wide ? 2 : 1}
+        onChange={(k, v) => setValues((prev) => ({ ...prev, [k]: v }))}
+      />
+      {(Object.keys(rangeErrors).length > 0 || error) && (
+        <Text style={{ color: colors.textSecondary, marginTop: spacing.sm, fontSize: typography.fontSize.xs }}>
+          Showing the last model that worked until the sizes are fixed.
+        </Text>
+      )}
+      <TouchableOpacity
+        onPress={resetSizes}
+        style={{ alignSelf: "flex-start", marginTop: spacing.md, paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: radii.full, borderWidth: 1, borderColor: colors.glassBorder, backgroundColor: colors.glassStrong }}
+      >
+        <Text style={{ fontWeight: "700", color: colors.text }}>Reset all sizes</Text>
+      </TouchableOpacity>
+    </>
+  );
+
+  const stepsTab = step && (
+    <>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
+        <Text style={{ color: colors.textSecondary, fontWeight: "600" }}>Step {step.n} of {steps.length}</Text>
+        <Text style={{ color: colors.text, fontWeight: "300", fontSize: 30, lineHeight: 34, fontVariant: ["tabular-nums"] }}>{Math.round((step.n / steps.length) * 100)}<Text style={{ fontSize: 13, fontWeight: "600", color: colors.textSecondary }}> %</Text></Text>
+      </View>
+      <HatchedProgress value={step.n / steps.length} height={12} style={{ marginTop: 6, marginBottom: 4 }} />
+      <Text style={{ fontSize: typography.fontSize.xl, fontWeight: "800", fontStyle: "italic", color: colors.text, marginVertical: spacing.xs }}>{step.title}</Text>
+      <View style={{ flexDirection: "row", marginVertical: spacing.sm }}>
+        <NavButton label="‹ Previous" disabled={stepIdx === 0} onPress={() => setStepIdx(stepIdx - 1)} />
+        <View style={{ width: spacing.sm }} />
+        <NavButton label="Next ›" primary disabled={stepIdx === steps.length - 1} onPress={() => setStepIdx(stepIdx + 1)} />
+      </View>
+      {step.adds.length > 0 && (
+        <Section title="Parts added">
+          {step.adds.length > 12 && (
+            <Text style={styles.li}>• {summarise(step.adds.map((id) => model.parts.find((x) => x.id === id)!.specName ?? model.parts.find((x) => x.id === id)!.name))}</Text>
+          )}
+          {step.adds.length <= 12 && step.adds.map((id) => {
+            const p = model.parts.find((x) => x.id === id)!;
+            return <Text key={id} style={styles.li}>• {p.name}  <Text style={{ color: colors.textSecondary }}>{dims(p.size)}</Text></Text>;
+          })}
+        </Section>
+      )}
+      {step.joints.length > 0 && (
+        <Section title="Joints">
+          {step.joints.length > 8 && (
+            <Text style={styles.li}>• {summarise(step.joints.map((jid) => model.joints.find((x) => x.id === jid)!.type.replace("-", " ")))}</Text>
+          )}
+          {step.joints.length <= 8 && step.joints.map((jid) => {
+            const j = model.joints.find((x) => x.id === jid)!;
+            const names = j.parts.map((pid) => model.parts.find((p) => p.id === pid)?.name ?? pid);
+            return <Text key={jid} style={styles.li}>• {j.type.replace("-", " ")}: {names.join(" → ")}</Text>;
+          })}
+        </Section>
+      )}
+      {step.dimensions.length > 0 && (
+        <Section title="Check">
+          {step.dimensions.map((d, i) => <Text key={i} style={styles.li}>• {d.label} mm</Text>)}
+        </Section>
+      )}
+      <Section title="Tools">
+        <Text style={styles.li}>{step.tools.join(" · ")}</Text>
+      </Section>
+      {step.tip && (
+        <View style={{ backgroundColor: colors.peach[100], padding: spacing.md, borderRadius: radii.lg, marginTop: spacing.sm, borderWidth: 1, borderColor: colors.peach[200] }}>
+          <Text style={{ color: colors.text, lineHeight: 20 }}><Text style={{ fontWeight: "800", color: colors.primary[700] }}>Tip  </Text>{step.tip}</Text>
+        </View>
+      )}
+    </>
+  );
+
+  const cut = cutListFromModel(model);
+  const cutTab = (
+    <>
+      {cut.map((c) => (
+        <View key={c.id} style={[styles.row, { borderColor: colors.glassBorder, backgroundColor: colors.glass }]}>
+          <Text style={{ width: 34, fontWeight: "800", color: colors.accent }}>{c.qty}×</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.text, fontWeight: "600" }}>{c.name}</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs }}>{c.category}</Text>
+          </View>
+          <Text style={{ color: colors.text, fontVariant: ["tabular-nums"] }}>{dims(c)}</Text>
+        </View>
+      ))}
+      <Text style={{ color: colors.textLight, marginTop: spacing.sm, fontSize: typography.fontSize.xs }}>Length × width × thickness, mm</Text>
+    </>
+  );
+
+  const panel = (
+    <View style={[wide ? { flex: 0.34 } : { flex: 1 }, { margin: spacing.md, borderRadius: radii.xl, overflow: "hidden", backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassBorder, ...shadows.card }]}>
+      <View style={{ padding: spacing.lg, paddingBottom: spacing.sm }}>
+        <Heading light="Build plan ·" bold={template.name} size={typography.fontSize["2xl"]} />
+        <Text style={{ color: colors.textSecondary, marginTop: 4 }}>
+          {model.overall.width} W × {model.overall.height} H × {model.overall.depth} D mm · {model.parts.length} parts
+        </Text>
+        {error && tab !== "sizes" && (
+          <TouchableOpacity onPress={() => setTab(errorKey === "_" ? "parts" : "sizes")} style={{ marginTop: spacing.sm, padding: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radii.lg, backgroundColor: colors.error.light }}>
+            <Text style={{ color: colors.error.DEFAULT, fontWeight: "600" }}>{error} · showing the last model that worked</Text>
+          </TouchableOpacity>
+        )}
+        <PillTabs
+          stretch
+          size="sm"
+          style={{ marginTop: spacing.md }}
+          tabs={[{ id: "parts", label: "Parts" }, { id: "sizes", label: "Sizes" }, { id: "steps", label: "Steps" }, { id: "cut", label: "Cut list" }] as { id: PanelTab; label: string }[]}
+          value={tab}
+          onChange={(id) => { setTab(id); if (id === "steps") setSelectedId(null); }}
+        />
+      </View>
+      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.xs }} keyboardShouldPersistTaps="handled">
+        {tab === "parts" && partsTab}
+        {tab === "sizes" && sizesTab}
+        {tab === "steps" && stepsTab}
+        {tab === "cut" && cutTab}
+      </ScrollView>
+    </View>
+  );
+
+  return (
+    <View style={[styles.fill, { flexDirection: wide ? "row" : "column", backgroundColor: colors.background, paddingTop: StatusBar.currentHeight ?? 0 }]}>
+      <Gradient colors={gradients.backdrop} locations={[0, 0.55, 0.85, 1]} style={StyleSheet.absoluteFill} />
+      {viewport}
+      {panel}
+    </View>
+  );
+}
+
+const FACE_LABEL: Record<string, string> = { "end-left": "left end", "end-right": "right end", "edge-top": "top edge", "edge-bottom": "bottom edge", face: "face", back: "back" };
+
+/** "tenon left end", numbered when a part has several alike ("mortise bottom edge 2"). */
+function featureLabel(f: Feature, all: Feature[], idx: number): string {
+  const kind = (x: Feature) => (x.type === "hole" && x.note ? x.note.toLowerCase() : x.type);
+  const base = `${kind(f)} ${FACE_LABEL[f.face] ?? f.face}`;
+  const same = all.filter((x) => kind(x) === kind(f) && x.face === f.face);
+  return same.length > 1 ? `${base} ${same.indexOf(f) + 1}` : base;
+}
+
+/** ["tenon", "tenon", "rebate"] → "tenon ×2, rebate" */
+function summarise(items: string[]): string {
+  const counts = new Map<string, number>();
+  items.forEach((i) => counts.set(i, (counts.get(i) ?? 0) + 1));
+  return [...counts].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(", ");
+}
+
+function groupParts(parts: PartInstance[]): [string, PartInstance[]][] {
+  const m = new Map<string, PartInstance[]>();
+  parts.forEach((p) => m.set(p.group, [...(m.get(p.group) ?? []), p]));
+  return [...m.entries()];
+}
+
+function PartDetail({ part, model, onZoom, framed }: { part: PartInstance; model: AssemblyModel; onZoom: (target: string) => void; framed: string | null }) {
+  const { colors, spacing, radii, typography, shadows } = useTheme();
+  const joints = model.joints.filter((j) => j.parts.includes(part.id));
+  // tenons, horns, mortises and dowel / pocket holes get their own close-up buttons (pin holes are too many to list)
+  const jointFeatures = part.features.map((f, i) => ({ f, i })).filter(({ f }) => f.type === "tenon" || f.type === "horn" || f.type === "mortise" || /^(Dowel|Pocket hole)/.test(f.note ?? "")).slice(0, 6);
+  return (
+    <View style={{ backgroundColor: colors.glassStrong, borderRadius: radii.lg, padding: spacing.md, marginBottom: spacing.md, borderWidth: 1.5, borderColor: colors.primary[300], ...shadows.card }}>
+      <Text style={{ fontSize: typography.fontSize.xl, fontWeight: "800", color: colors.text }}>{part.name}</Text>
+      <Text style={{ fontSize: typography.fontSize["2xl"], fontWeight: "300", color: colors.primary[600], marginVertical: 4, fontVariant: ["tabular-nums"] }}>
+        {dims(part.size)} <Text style={{ fontSize: typography.fontSize.sm, color: colors.textSecondary }}>mm</Text>
+      </Text>
+      <Text style={{ color: colors.textSecondary }}>L × W × T · {part.material} · {part.category}</Text>
+      {part.notes ? <Text style={{ color: colors.text, marginTop: spacing.xs }}>{part.notes}</Text> : null}
+      {cutLength(part) !== part.size.length && (
+        <Text style={{ color: colors.text, marginTop: spacing.xs, fontWeight: "600" }}>
+          Cut length {fmt(cutLength(part))} mm (includes {part.features.filter((f) => f.type === "tenon" || f.type === "horn").map((f) => f.type).join(" + ")})
+        </Text>
+      )}
+      {part.features.length > 0 && (
+        <Text style={{ color: colors.textSecondary, marginTop: spacing.xs }}>
+          Features: {summarise(part.features.map((f) => f.type))}
+        </Text>
+      )}
+      {joints.length > 0 && (
+        <Text style={{ color: colors.textSecondary, marginTop: spacing.xs }}>
+          Joints: {summarise(joints.map((j) => j.type.replace("-", " ")))}
+        </Text>
+      )}
+      <TouchableOpacity
+        onPress={() => onZoom(part.id)}
+        accessibilityLabel={`Zoom to ${part.name}`}
+        style={{ marginTop: spacing.md, paddingVertical: 14, borderRadius: radii.full, alignItems: "center", backgroundColor: framed === part.id ? colors.primary[700] : colors.primary[500], ...shadows.button }}
+      >
+        <Text style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>{framed === part.id ? "⌖ Zoomed to part" : "⌖ Zoom to part"}</Text>
+      </TouchableOpacity>
+      {jointFeatures.length > 0 && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: spacing.sm, gap: spacing.xs }}>
+          {jointFeatures.map(({ f, i }) => {
+            const t = `${part.id}#${i}`;
+            const on = framed === t;
+            return (
+              <TouchableOpacity
+                key={t}
+                onPress={() => onZoom(t)}
+                style={{ paddingVertical: 12, paddingHorizontal: 14, borderRadius: radii.full, borderWidth: 1.5, borderColor: on ? colors.primary[400] : colors.peach[200], backgroundColor: on ? colors.primary[100] : colors.glassStrong }}
+              >
+                <Text style={{ color: colors.primary[700], fontWeight: "700" }}>⌖ {featureLabel(f, jointFeatures.map((x) => x.f), i)}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function ZoomButton({ label, onPress, small, accessibilityLabel }: { label: string; onPress: () => void; small?: boolean; accessibilityLabel: string }) {
+  const { colors, radii, shadows } = useTheme();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={6}
+      style={{
+        width: 56, height: 56, marginBottom: 10, borderRadius: 28, alignItems: "center", justifyContent: "center",
+        backgroundColor: colors.glassStrong, borderWidth: 1, borderColor: colors.glassBorder,
+        ...shadows.md,
+      }}
+    >
+      <Text style={{ fontSize: small ? 16 : 28, fontWeight: small ? "700" : "400", color: colors.text, lineHeight: small ? 20 : 32 }}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const { spacing } = useTheme();
+  return (
+    <View style={{ marginTop: spacing.sm }}>
+      <Text style={styles.groupTitle}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+function NavButton({ label, onPress, disabled, primary }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean }) {
+  const { colors, radii, shadows, gradients } = useTheme();
+  return (
+    <TouchableOpacity
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        flex: 1, paddingVertical: 14, alignItems: "center", borderRadius: radii.full, overflow: "hidden",
+        backgroundColor: primary ? "transparent" : colors.glassStrong, borderWidth: primary ? 0 : 1,
+        borderColor: colors.glassBorder, opacity: disabled ? 0.4 : 1,
+        ...(primary && !disabled ? shadows.button : shadows.sm),
+      }}
+    >
+      {primary && <Gradient colors={gradients.accent} direction="horizontal" style={StyleSheet.absoluteFill} />}
+      <Text style={{ fontWeight: "700", color: primary ? "#fff" : colors.text, fontSize: 16 }}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  overlayTop: { position: "absolute", top: 0, left: 0, right: 0 },
+  zoomCol: { position: "absolute", alignItems: "center" },
+  zoomBadge: { backgroundColor: "rgba(255,255,255,0.9)", paddingHorizontal: 10, paddingVertical: 5, minWidth: 56, alignItems: "center" },
+  overlayBottom: { position: "absolute", bottom: 0, left: 0, right: 0, maxWidth: 480 },
+  groupTitle: { fontSize: 12, fontWeight: "700", letterSpacing: 1.4, textTransform: "uppercase", color: "#6E665E", marginBottom: 8, marginTop: 4 },
+  row: { flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, marginBottom: 6 },
+  swatch: { width: 14, height: 14, borderRadius: 7, marginRight: 10, borderWidth: 1, borderColor: "rgba(0,0,0,0.2)" },
+  li: { color: "#1E1A17", marginBottom: 3, lineHeight: 20 },
+});

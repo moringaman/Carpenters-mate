@@ -7,7 +7,7 @@ export class SavoySupplier implements Supplier {
   async fetchPrices(category: string): Promise<TimberPrice[]> {
     try {
       const res = await fetch(`http://localhost:3000/api/timber?category=${category}`, { headers: { 'x-api-key': process.env.API_KEY || 'test-key' } });
-      return res.ok ? res.json() : [];
+      return res.ok ? ((await res.json()) as TimberPrice[]) : [];
     } catch { return []; }
   }
 }
