@@ -2,7 +2,8 @@
 #   docker build -f apps/api/Dockerfile -t carpenters-mate-api .
 FROM node:22-slim AS build
 WORKDIR /repo
-RUN corepack enable
+# Pin pnpm to the version in package.json's packageManager.
+RUN npm install -g pnpm@10.26.0
 # Puppeteer is only a scraper fallback; don't pull Chrome into the image.
 ENV PUPPETEER_SKIP_DOWNLOAD=true CI=true
 
@@ -22,4 +23,6 @@ ENV NODE_ENV=production
 COPY --from=build --chown=node:node /out ./
 USER node
 EXPOSE 3003
-CMD ["node", "dist/main.js"]
+# railway.json sets the same start command, so a Start Command saved in the
+# Railway dashboard (e.g. an auto-detected `pnpm ...`) cannot override it.
+CMD ["node", "/app/dist/main.js"]
