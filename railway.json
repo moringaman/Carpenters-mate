@@ -11,6 +11,7 @@
     ]
   },
   "deploy": {
+    "startCommand": "node /app/dist/main.js",
     "healthcheckPath": "/health",
     "healthcheckTimeout": 120,
     "restartPolicyType": "ON_FAILURE",

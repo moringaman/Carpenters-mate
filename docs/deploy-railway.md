@@ -17,7 +17,11 @@ The repo holds everything the build needs:
 
 1. **New project → Deploy from GitHub repo** → `moringaman/carpenters-mate`,
    branch `main`. Leave the root directory empty (the build needs the whole
-   workspace); Railway picks up `railway.json` on its own.
+   workspace); Railway picks up `railway.json` on its own. In the service's
+   **Settings**, the builder should read *Dockerfile* and the Start Command
+   should be empty or `node /app/dist/main.js`. The image has no pnpm at run
+   time, so a `pnpm ...` start command fails with "executable pnpm not found"
+   (`railway.json` sets the start command to stop that happening).
 2. **+ New → Database → PostgreSQL** in the same project.
 3. On the API service → **Variables**, add:
 
