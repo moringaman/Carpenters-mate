@@ -13,7 +13,7 @@ import {
   woodSpeciesOptions,
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
-import { buttJoin, joinSelect, joinWording, pickJoin } from '../joinery';
+import { joinCorner, joinSelect, joinWording, pickJoin } from '../joinery';
 import type { JoinMethod } from '@carpenters-mate/shared-types';
 
 const PANEL_JOINS: JoinMethod[] = ['mortise-tenon', 'dowel', 'pocket-screw', 'screw'];
@@ -219,7 +219,6 @@ export class PlantationShutter implements Template {
 
       // stiles: mortises for each rail and a pin hole for every louvre
       const stileFeatures = (inner: Feature['face']): Feature[] => [
-        ...(mt ? rails : []).map((r): Feature => ({ type: 'mortise', face: inner, dims: { length: tenonW, width: tenonT, depth: tl }, offset: r.y - py + (rw - tenonW) / 2 })),
         ...louvreYs.flat().map((yc): Feature => ({ type: 'hole', face: inner, dims: { length: d.pinDiameter, width: d.pinDiameter, depth: d.pinIntoStile + 2 }, offset: yc - py - d.pinDiameter / 2, note: 'Louvre pin hole' })),
       ];
       const stile = { ...timber, partSpecId: 'stile', specName: 'Panel stiles', length: ph, width: sw, thickness: pt, group: `panel-${i + 1}`, explode: s1 };
@@ -231,21 +230,12 @@ export class PlantationShutter implements Template {
         add({
           ...timber, id: r.id, partSpecId: r.spec, specName: r.spec === 'rail-mid' ? 'Mid rails' : r.spec === 'rail-top' ? 'Top rails' : 'Bottom rails',
           name: r.name, length: pw - 2 * sw, width: rw, thickness: pt, group: `panel-${i + 1}`, explode: s1, explode2: r.e2,
-          features: mt ? [
-            { type: 'tenon', face: 'end-left', dims: { length: tl, width: tenonW, depth: tenonT } },
-            { type: 'tenon', face: 'end-right', dims: { length: tl, width: tenonW, depth: tenonT } },
-          ] : [],
         }, [px + sw, r.y, zc - pt / 2], 'XYZ');
         railIds.push(r.id);
-        if (mt) {
-          cornerJ.push(j(`j-${r.id}-l`, 'mortise-tenon', r.id, `${pre}-stile-l`, { tenonLength: tl, tenonWidth: tenonW, tenonThickness: tenonT }));
-          cornerJ.push(j(`j-${r.id}-r`, 'mortise-tenon', r.id, `${pre}-stile-r`, { tenonLength: tl, tenonWidth: tenonW, tenonThickness: tenonT }));
-          continue;
-        }
         const byId = (id: string) => parts.find((p) => p.id === id)!;
         for (const side of ['l', 'r'] as const) {
           // pocket holes go in the back (window side) face
-          const { joint, fixings } = buttJoin(join, { id: `j-${r.id}-${side}`, rail: byId(r.id), post: byId(`${pre}-stile-${side}`), end: side === 'l' ? 'left' : 'right', hidden: 1 });
+          const { joint, fixings } = joinCorner(join, { id: `j-${r.id}-${side}`, rail: byId(r.id), post: byId(`${pre}-stile-${side}`), end: side === 'l' ? 'left' : 'right', hidden: 1 }, { length: tl, width: tenonW, thickness: tenonT });
           joints.push(joint);
           parts.push(...fixings);
           cornerJ.push(joint.id);

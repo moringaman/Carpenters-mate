@@ -11,8 +11,8 @@ import {
   Vec3,
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
-import { buttJoin, dowelSize, joinSelect, joinWording, pickJoin, pocketScrewLength, throughScrewSize } from '../joinery';
-import type { Feature, JoinMethod } from '@carpenters-mate/shared-types';
+import { buttJoin, dowelSize, joinCorner, joinSelect, joinWording, pickJoin, pocketScrewLength, throughScrewSize } from '../joinery';
+import type { JoinMethod } from '@carpenters-mate/shared-types';
 
 /** Sheet carcasses can't take a mortise and tenon. */
 const CARCASS_JOINS: JoinMethod[] = ['dowel', 'pocket-screw', 'screw'];
@@ -150,21 +150,6 @@ export class Cabinet implements Template {
     add({ id: 'cab-rail-top', partSpecId: 'cab-rail-top', name: 'Top rail', category: 'solid', material: 'pine', length: railLen, width: rw, thickness: t, group: 'face-frame', explode: [0, 0, -E * 1.5], notes: frameNote }, [sw, H - rw, 0], 'XYZ');
     add({ id: 'cab-rail-bottom', partSpecId: 'cab-rail-bottom', name: 'Bottom rail', category: 'solid', material: 'pine', length: railLen, width: rw + k, thickness: t, group: 'face-frame', explode: [0, 0, -E * 1.5], notes: `Combined with kick; ${frameNote[0].toLowerCase()}${frameNote.slice(1)}` }, [sw, 0, 0], 'XYZ');
     const part = (id: string) => parts.find((p) => p.id === id)!;
-    if (frameMT) {
-      const tenonT = Math.round(t / 3);
-      for (const [rid, y0, width] of [['cab-rail-top', H - rw, rw], ['cab-rail-bottom', 0, rw + k]] as const) {
-        const tw = Math.round(width * 0.75);
-        part(rid).features.push(
-          { type: 'tenon', face: 'end-left', dims: { length: tl, width: tw, depth: tenonT } },
-          { type: 'tenon', face: 'end-right', dims: { length: tl, width: tw, depth: tenonT } },
-        );
-        // stiles run bottom to top (local -X is the floor)
-        const mortise = (face: Feature['face']): Feature => ({ type: 'mortise', face, dims: { length: tw, width: tenonT, depth: tl }, offset: y0 + (width - tw) / 2 });
-        part('cab-stile-l').features.push(mortise('edge-bottom'));
-        part('cab-stile-r').features.push(mortise('edge-top'));
-      }
-    }
-
     // ── Doors (inset in the face-frame opening) ────────────────────────────
     const openingBottom = k + rw;
     const doorH = H - rw - openingBottom - 2 * g;
@@ -197,12 +182,8 @@ export class Cabinet implements Template {
     for (const [rail, tag, width] of [['cab-rail-top', 'top', rw], ['cab-rail-bottom', 'bot', rw + k]] as const) {
       for (const side of ['l', 'r'] as const) {
         const id = `j-ff-${tag}-${side}`;
-        const stileId = `cab-stile-${side}`;
-        if (frameMT) {
-          frameJ.push({ id, type: 'mortise-tenon', parts: [rail, stileId], dims: { tenonLength: tl, tenonWidth: Math.round(width * 0.75), tenonThickness: Math.round(t / 3) } });
-          continue;
-        }
-        const { joint, fixings } = buttJoin(frameJoin as Exclude<JoinMethod, 'mortise-tenon'>, { id, rail: part(rail), post: part(stileId), end: side === 'l' ? 'left' : 'right', hidden: 1 });
+        const tenon = { length: tl, width: Math.round(width * 0.75), thickness: Math.round(t / 3) };
+        const { joint, fixings } = joinCorner(frameJoin, { id, rail: part(rail), post: part(`cab-stile-${side}`), end: side === 'l' ? 'left' : 'right', hidden: 1 }, tenon);
         frameJ.push(joint);
         parts.push(...fixings);
         frameFix.push(...fixings.map((f) => f.id));
