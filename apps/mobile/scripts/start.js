@@ -115,7 +115,11 @@ async function openOnAndroid(env, port) {
   } catch {
     return; // no adb on this machine
   }
-  if (devices.length === 0) return;
+  if (devices.length === 0) {
+    console.log('\n  No Android device or emulator attached, so the app was not opened.');
+    console.log('  Start the tablet with `pnpm emulator:tablet`, then run `pnpm dev` again.\n');
+    return;
+  }
   if (!(await waitForMetro(port))) return;
 
   const prefs = `shared_prefs/${APP_ID}_preferences.xml`;

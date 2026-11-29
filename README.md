@@ -133,7 +133,7 @@ Run these from the repository root.
 | `pnpm dev:mobile` | Expo dev server (Metro) only |
 | `pnpm db:up` / `db:down` / `db:seed` | Start, stop and seed the local Postgres (see [Database](#database)) |
 | `pnpm prices:refresh` | Fetch current timber and sheet prices from Savoy Timber (see [Timber prices](#timber-prices)) |
-| `pnpm emulator:tablet` | Boots the `Pixel_Tablet` Android emulator |
+| `pnpm emulator:tablet` | Boots the `Pixel_Tablet` Android emulator (software rendering: the host-GPU renderer crashes on this machine's NVIDIA driver) |
 | `pnpm android` | Builds the Android dev app, installs it on the running emulator or device, and starts Metro |
 | `pnpm web` | Runs the app in a browser (mouse wheel zooms the 3D view) |
 | `pnpm test` | Runs every package's Jest tests |
