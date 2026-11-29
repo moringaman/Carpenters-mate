@@ -88,14 +88,49 @@ export function featureAt(part: PartInstance, type: FeatureType, centre: Vec3, o
 export interface ButtCorner {
   /** Joint id. */
   id: string;
-  /** The part whose end butts against the post (its length must run along world X). */
+  /** The part whose end meets the post. Its length may run along any world axis (rails along X, muntins along Y). */
   rail: PartInstance;
-  /** The stile or side the rail end meets. */
+  /** The stile, side or rail the rail end meets. */
   post: PartInstance;
-  /** Which end of the rail meets the post: world -X (left) or +X (right). */
+  /** Which end of the rail meets the post: the low end along its length axis ('left', i.e. -X or -Y) or the high end ('right'). */
   end: 'left' | 'right';
   /** Side of the rail (along its thickness) that pocket holes go in: +1 or -1 on that world axis. */
   hidden: 1 | -1;
+}
+
+/** Euler XYZ rotation (degrees) that turns a part's local +X onto the world direction `u` (unit vector). */
+function rotationAlong(u: Vec3): Vec3 {
+  const deg = (r: number) => (r * 180) / Math.PI;
+  const tidy = (n: number) => (Math.abs(n) < 1e-9 ? 0 : n);
+  return [0, tidy(deg(Math.atan2(-u[2], u[0]))), tidy(deg(Math.asin(Math.max(-1, Math.min(1, u[1])))))];
+}
+
+/** World axes of a rail's length, width and thickness, and the geometry where its `end` meets `post`. */
+function cornerFrame(c: Omit<ButtCorner, 'hidden'>) {
+  const { rail, post } = c;
+  const rb = worldBox(rail), pb = worldBox(post);
+  const lDir = rotate([1, 0, 0], rail.rotation);
+  const lAxis = dominant(lDir);
+  const tAxis = dominant(rotate([0, 0, 1], rail.rotation));
+  const wAxis = 3 - lAxis - tAxis;
+  const dir = c.end === 'right' ? 1 : -1;
+  const jx = c.end === 'right' ? rb.max[lAxis] : rb.min[lAxis];
+  const postDepth = pb.max[lAxis] - pb.min[lAxis];
+  const tMid = (rb.min[tAxis] + rb.max[tAxis]) / 2;
+  // keep fixings within the part of the rail end that actually meets the post
+  const w0 = Math.max(rb.min[wAxis], pb.min[wAxis]), w1 = Math.min(rb.max[wAxis], pb.max[wAxis]);
+  const pt = (x: number, w: number, t: number): Vec3 => {
+    const v: Vec3 = [0, 0, 0];
+    v[lAxis] = x;
+    v[wAxis] = w;
+    v[tAxis] = t;
+    return v;
+  };
+  const along = (s: number): Vec3 => { const v: Vec3 = [0, 0, 0]; v[lAxis] = s; return v; };
+  const across = (s: number): Vec3 => { const v: Vec3 = [0, 0, 0]; v[tAxis] = s; return v; };
+  // the rail's local end face that points along `dir` in the world
+  const endFace: Feature['face'] = (lDir[lAxis] > 0) === (dir > 0) ? 'end-right' : 'end-left';
+  return { rb, lAxis, tAxis, wAxis, dir, jx, postDepth, tMid, w0, w1, pt, along, across, endFace };
 }
 
 /**
@@ -105,28 +140,13 @@ export interface ButtCorner {
  */
 export function buttJoin(method: ButtMethod, c: ButtCorner): { joint: Joint; fixings: PartInstance[] } {
   const { rail, post } = c;
-  const rb = worldBox(rail), pb = worldBox(post);
-  if (dominant(rotate([1, 0, 0], rail.rotation)) !== 0) throw new Error(`buttJoin: ${rail.id} must run along X`);
-  const tAxis = dominant(rotate([0, 0, 1], rail.rotation));
-  const wAxis = tAxis === 1 ? 2 : 1;
-  const dir = c.end === 'right' ? 1 : -1;
-  const jx = c.end === 'right' ? rb.max[0] : rb.min[0];
-  const postDepth = pb.max[0] - pb.min[0];
+  const { rb, tAxis, dir, jx, postDepth, tMid, w0, w1, pt, along, across } = cornerFrame(c);
   const T = rail.size.thickness;
-  const tMid = (rb.min[tAxis] + rb.max[tAxis]) / 2;
-  const pt = (x: number, w: number, t: number): Vec3 => {
-    const v: Vec3 = [x, 0, 0];
-    v[wAxis] = w;
-    v[tAxis] = t;
-    return v;
-  };
-  const along = (s: number): Vec3 => [s, 0, 0];
-  const across = (s: number): Vec3 => { const v: Vec3 = [0, 0, 0]; v[tAxis] = s; return v; };
-  // keep fixings within the part of the rail end that actually meets the post
-  const w0 = Math.max(rb.min[wAxis], pb.min[wAxis]), w1 = Math.min(rb.max[wAxis], pb.max[wAxis]);
   const n = fixingCount(method, w1 - w0);
   const ws = spread(w0, w1, n);
   const where = `${rail.name} to ${post.name}`;
+  // dowels and screws lie along the rail's length axis
+  const lengthwise = rotationAlong(along(1));
   const hw = (k: number, kind: string, spec: string, specName: string, material: string, size: PartInstance['size'], position: Vec3, rotation: Vec3, notes: string): PartInstance => ({
     id: `${c.id}-${kind}-${k + 1}`, partSpecId: spec, specName, name: `${specName.replace(/s\b.*/, '')} ${k + 1}, ${where}`,
     category: 'hardware', material, size, position, rotation, features: [], group: rail.group,
@@ -138,7 +158,7 @@ export function buttJoin(method: ButtMethod, c: ButtCorner): { joint: Joint; fix
     const { diameter: d, length: L } = dowelSize(T, postDepth);
     ws.forEach((w, k) => {
       const p = pt(jx, w, tMid);
-      fixings.push(hw(k, 'dowel', `dowel-${d}x${L}`, `Dowels ${d} × ${L} mm`, 'beech', { length: L, width: d, thickness: d }, p, [0, 0, 0], 'Fluted beech dowel, glued'));
+      fixings.push(hw(k, 'dowel', `dowel-${d}x${L}`, `Dowels ${d} × ${L} mm`, 'beech', { length: L, width: d, thickness: d }, p, lengthwise, 'Fluted beech dowel, glued'));
       rail.features.push(featureAt(rail, 'hole', p, along(dir), { length: d, width: d, depth: L / 2 + 1 }, 'Dowel hole'));
       post.features.push(featureAt(post, 'hole', p, along(-dir), { length: d, width: d, depth: L / 2 + 1 }, 'Dowel hole'));
     });
@@ -149,7 +169,7 @@ export function buttJoin(method: ButtMethod, c: ButtCorner): { joint: Joint; fix
     const { gauge: g, length: S, counterbore: cb } = throughScrewSize(T, postDepth);
     const head = jx + dir * (postDepth - cb);
     ws.forEach((w, k) => {
-      fixings.push(hw(k, 'screw', `screw-${g}x${S}`, `Wood screws ${g.toFixed(1)} × ${S} mm`, 'steel', { length: S, width: g, thickness: g }, pt(head - (dir * S) / 2, w, tMid), [0, 0, 0], 'Through the post into the rail end, counterbored and plugged'));
+      fixings.push(hw(k, 'screw', `screw-${g}x${S}`, `Wood screws ${g.toFixed(1)} × ${S} mm`, 'steel', { length: S, width: g, thickness: g }, pt(head - (dir * S) / 2, w, tMid), lengthwise, 'Through the post into the rail end, counterbored and plugged'));
       rail.features.push(featureAt(rail, 'hole', pt(jx, w, tMid), along(dir), { length: g, width: g, depth: S - (postDepth - cb) + 1 }, 'Screw pilot hole'));
       post.features.push(featureAt(post, 'hole', pt(jx + dir * postDepth, w, tMid), along(dir), { length: 10, width: 10, depth: postDepth }, `Counterbored screw hole, ${cb} mm plug`));
     });
@@ -163,8 +183,9 @@ export function buttJoin(method: ButtMethod, c: ButtCorner): { joint: Joint; fix
   const room = T / 2 - g / 2 - 1; // the head must stay inside the rail
   const a = Math.min(Math.PI / 12, Math.asin(Math.min(1, room / (L - q))));
   const ux = dir * Math.cos(a), ut = -c.hidden * Math.sin(a); // head → tip
-  const deg = (a * 180) / Math.PI;
-  const rotation: Vec3 = tAxis === 2 ? [0, dir * c.hidden * deg, 0] : [0, 0, -dir * c.hidden * deg];
+  // a screw is symmetric end to end, so orient it pointing along +length
+  const u = pt(dir * ux, 0, dir * ut);
+  const rotation = rotationAlong(u);
   const pocketLen = Math.round((L - q) * Math.cos(a) + 12);
   const surface = c.hidden > 0 ? rb.max[tAxis] : rb.min[tAxis];
   const span = Math.ceil(L * Math.sin(a) + g);
@@ -176,6 +197,38 @@ export function buttJoin(method: ButtMethod, c: ButtCorner): { joint: Joint; fix
     post.features.push(featureAt(post, 'hole', pt(jx, w, tMid - (c.hidden * q * Math.sin(a)) / 2), along(-dir), { length: span, width: span, depth: Math.ceil(q * Math.cos(a) + g) }, 'Pocket screw pilot'));
   });
   return { joint: { id: c.id, type: 'pocket-screw', parts: [rail.id, post.id], dims: { count: n, length: L }, fixings: fixings.map((f) => f.id) }, fixings };
+}
+
+/** Size of a tenon: `length` out of the rail end, `width` across the rail's width, `thickness` across its thickness. */
+export interface TenonSize {
+  length: number;
+  width: number;
+  thickness: number;
+  /** Note on the mortise, e.g. "Through mortise, wedged". */
+  note?: string;
+}
+
+/**
+ * Tenon a rail end into a post: adds the tenon to the rail end and the
+ * matching mortise to the post (mutates their features). The tenon is
+ * centred on the rail end where it meets the post.
+ */
+export function tenonJoin(c: Omit<ButtCorner, 'hidden'>, tenon: TenonSize): Joint {
+  const { rail, post } = c;
+  const { dir, jx, tMid, w0, w1, pt, along, endFace } = cornerFrame(c);
+  rail.features.push({ type: 'tenon', face: endFace, dims: { length: tenon.length, width: tenon.width, depth: tenon.thickness } });
+  post.features.push(featureAt(post, 'mortise', pt(jx, (w0 + w1) / 2, tMid), along(-dir), { length: tenon.width, width: tenon.thickness, depth: tenon.length }, tenon.note));
+  return { id: c.id, type: 'mortise-tenon', parts: [rail.id, post.id], dims: { tenonLength: tenon.length, tenonWidth: tenon.width, tenonThickness: tenon.thickness } };
+}
+
+/**
+ * One frame corner made with the chosen method: a mortise and tenon, or a
+ * butt joint with dowels or screws. The shared building block for frames
+ * (face frames, shutter panels, doors).
+ */
+export function joinCorner(method: JoinMethod, c: ButtCorner, tenon: TenonSize): { joint: Joint; fixings: PartInstance[] } {
+  if (method === 'mortise-tenon') return { joint: tenonJoin(c, tenon), fixings: [] };
+  return buttJoin(method, c);
 }
 
 /** Wording for build steps that cut and assemble a frame with the chosen method. */
