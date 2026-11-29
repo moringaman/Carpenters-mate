@@ -8,6 +8,8 @@ const configs: [string, Record<string, number>, Record<string, string>][] = [
   ['default', { H: 1200, W: 900, timberThickness: 44, boxLiningThickness: 18 }, {}],
   ['oak, large', { H: 1800, W: 1200, timberThickness: 57, boxLiningThickness: 21 }, { species: 'oak' }],
   ['small', { H: 900, W: 600, timberThickness: 44, boxLiningThickness: 18 }, { species: 'accoya' }],
+  ['dowelled sashes', { H: 1200, W: 900, timberThickness: 44, boxLiningThickness: 18 }, { joints: 'dowel' }],
+  ['screwed sashes, oak', { H: 1800, W: 1200, timberThickness: 57, boxLiningThickness: 21 }, { species: 'oak', joints: 'screw' }],
 ];
 
 function overlapVolume(a: PartInstance, b: PartInstance): number {
@@ -51,7 +53,7 @@ describe.each(configs)('BoxSashWindow.model (%s)', (_label, inputs, selects) => 
         const a = m.parts[i], b = m.parts[k];
         const v = overlapVolume(a, b);
         if (v === 0) continue;
-        const joined = m.joints.some((j) => j.parts.includes(a.id) && j.parts.includes(b.id));
+        const joined = m.joints.some((j) => [...j.parts, ...(j.fixings ?? [])].includes(a.id) && [...j.parts, ...(j.fixings ?? [])].includes(b.id));
         const recess = [...a.features, ...b.features]
           .filter((f) => RECESS_FEATURES.has(f.type))
           .reduce((s, f) => s + featureVolume(f), 0);
@@ -90,8 +92,23 @@ describe.each(configs)('BoxSashWindow.model (%s)', (_label, inputs, selects) => 
     }
   });
 
-  it('sash corners are mortise and tenon, with tenons on the rails and mortises in the stiles', () => {
+  it('sash corners use the chosen join', () => {
+    const join = selects.joints ?? 'mortise-tenon';
+    const corners = m.joints.filter((j) => j.type === join && /^(ts|bs)-rail/.test(j.parts[0]));
+    expect(corners).toHaveLength(8);
+    if (join === 'mortise-tenon') return;
+    for (const j of corners) {
+      expect(j.fixings!.length).toBeGreaterThanOrEqual(2);
+      j.fixings!.forEach((id) => expect(m.parts.find((p) => p.id === id)!.category).toBe('hardware'));
+    }
+    // butt joints: no tenons or mortises anywhere
+    const sashParts = m.parts.filter((p) => p.id.startsWith('ts-') || p.id.startsWith('bs-'));
+    expect(sashParts.flatMap((p) => p.features).filter((f) => f.type === 'tenon' || f.type === 'mortise')).toEqual([]);
+  });
+
+  it('mortise and tenon corners have tenons on the rails and mortises in the stiles', () => {
     const mt = m.joints.filter((j) => j.type === 'mortise-tenon');
+    if ((selects.joints ?? 'mortise-tenon') !== 'mortise-tenon') return expect(mt).toHaveLength(0);
     expect(mt).toHaveLength(8);
     for (const j of mt) {
       const [rail, stile] = j.parts.map((id) => m.parts.find((p) => p.id === id)!);

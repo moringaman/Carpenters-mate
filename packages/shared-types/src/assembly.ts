@@ -101,12 +101,22 @@ export type JointType =
   | "louvre-pin"
   | "staple";
 
+/**
+ * How a frame or carcass corner is held together; a plan picks one per kind
+ * of corner. Mortise and tenon adds tenons to the rail ends (longer cut
+ * length); the others are butt joints, so rails are cut to their shoulder
+ * length and the fixings (dowels or screws) are listed as hardware.
+ */
+export type JoinMethod = "mortise-tenon" | "dowel" | "pocket-screw" | "screw";
+
 export interface Joint {
   id: string;
   type: JointType;
   parts: [string, string];
   /** Joint-specific dimensions, e.g. { diameter: 8, length: 30, count: 3 }. */
   dims: Record<string, number>;
+  /** Hardware part ids (dowels, screws) that make this joint and sit in both parts. */
+  fixings?: string[];
   note?: string;
 }
 

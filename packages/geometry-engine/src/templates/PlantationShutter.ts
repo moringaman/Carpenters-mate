@@ -13,6 +13,10 @@ import {
   woodSpeciesOptions,
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
+import { buttJoin, joinSelect, joinWording, pickJoin } from '../joinery';
+import type { JoinMethod } from '@carpenters-mate/shared-types';
+
+const PANEL_JOINS: JoinMethod[] = ['mortise-tenon', 'dowel', 'pocket-screw', 'screw'];
 
 export type ShutterLayout = 'single' | 'double' | 'bi-fold';
 export type ShutterFrame = 'L-frame' | 'Z-frame' | 'none';
@@ -32,7 +36,8 @@ const PANELS: Record<ShutterLayout, number> = { single: 1, double: 2, 'bi-fold':
  *
  *  - Frame (optional) lines the recess: two sides and a head/sill rail.
  *  - Panels: two stiles, top and bottom rails and an optional mid rail,
- *    mortise-and-tenon at the corners. Louvres pivot on pins in holes
+ *    joined at the corners by the chosen method (mortise and tenon, dowels,
+ *    pocket screws or plugged screws). Louvres pivot on pins in holes
  *    drilled in the stiles and are linked by a tilt rod.
  *  - single = 1 panel hinged left; double = 2 panels meeting in the middle;
  *    bi-fold = 4 panels, each side a hinged pair.
@@ -58,7 +63,7 @@ export class PlantationShutter implements Template {
     { key: 'hingeGap', label: 'Hinge Gap', unit: 'mm', default: 3, min: 1, max: 8, advanced: true, hint: 'Hinge sides and bi-fold folds' },
     { key: 'meetingGap', label: 'Meeting Gap', unit: 'mm', default: 3, min: 1, max: 8, advanced: true, hint: 'Where two panels meet' },
     { key: 'topBottomGap', label: 'Top / Bottom Gap', unit: 'mm', default: 3, min: 1, max: 10, advanced: true },
-    { key: 'tenonLength', label: 'Tenon Length', unit: 'mm', default: 35, min: 15, max: 80, advanced: true, hint: 'No longer than the stile width' },
+    { key: 'tenonLength', label: 'Tenon Length', unit: 'mm', default: 35, min: 15, max: 80, advanced: true, hint: 'Mortise & tenon only; no longer than the stile width' },
   ];
   readonly selects = [
     { key: 'layout', label: 'Layout', options: [
@@ -71,6 +76,7 @@ export class PlantationShutter implements Template {
     { key: 'tilt', label: 'Tilt', options: [
       { value: 'front', label: 'Front tilt rod' }, { value: 'hidden', label: 'Hidden tilt' },
     ], default: 'front' },
+    joinSelect('joints', 'Panel Joints', PANEL_JOINS, 'mortise-tenon'),
     { key: 'species', label: 'Timber Species', options: woodSpeciesOptions.map(({ value, label }) => ({ value, label })), default: 'pine' },
   ];
   readonly defaults = {
@@ -116,7 +122,9 @@ export class PlantationShutter implements Template {
     if (d.louvreThickness > 0 && d.louvreThickness < 6) throw new InputError('louvreThickness', `Louvre thickness must be 0 (standard) or at least 6 mm (got ${d.louvreThickness})`);
     if (bt >= pt) throw new InputError('louvreThickness', `Louvres (${bt} mm) must be thinner than the panel (${pt} mm)`);
     if (d.louvreOverlap >= lw / 2) throw new InputError('louvreOverlap', `Louvre overlap (${d.louvreOverlap} mm) must be less than half the ${lw} mm louvre width`);
-    if (d.tenonLength > sw) throw new InputError('tenonLength', `Tenon length (${d.tenonLength} mm) can't be longer than the stile width (${sw} mm)`);
+    const join = pickJoin(selects?.joints, PANEL_JOINS, 'mortise-tenon');
+    const mt = join === 'mortise-tenon';
+    if (mt && d.tenonLength > sw) throw new InputError('tenonLength', `Tenon length (${d.tenonLength} mm) can't be longer than the stile width (${sw} mm)`);
     const g = d.hingeGap, mg = d.meetingGap, tg = d.topBottomGap, pc = d.pinClearance;
     const np = PANELS[layout];
     const pitch = lw - d.louvreOverlap;
@@ -193,7 +201,7 @@ export class PlantationShutter implements Template {
 
     // ── Panels ─────────────────────────────────────────────────────────────
     const stileIds: string[] = [], railIds: string[] = [], louvreIds: string[] = [], pinIds: string[] = [], rodIds: string[] = [];
-    const mtJ: string[] = [], pinLouvreJ: string[] = [], pinStileJ: string[] = [], rodJ: string[] = [];
+    const cornerJ: string[] = [], fixingIds: string[] = [], pinLouvreJ: string[] = [], pinStileJ: string[] = [], rodJ: string[] = [];
     const tenonW = Math.round(rw * 0.75), tenonT = Math.round(pt / 3);
     for (let i = 0; i < np; i++) {
       const px = panelX[i];
@@ -202,7 +210,7 @@ export class PlantationShutter implements Template {
       const s1: Vec3 = [(i - (np - 1) / 2) * E * 0.25, 0, -E * 1.1];
       const xiL = px + sw, xiR = px + pw - sw; // inner faces of the stiles
 
-      // rails (tenoned into the stiles)
+      // rails (tenoned, dowelled or screwed into the stiles)
       const rails: { id: string; spec: string; name: string; y: number; e2: Vec3 }[] = [
         { id: `${pre}-rail-bot`, spec: 'rail-bottom', name: `${label} bottom rail`, y: py, e2: [0, -E * 0.3, 0] },
         { id: `${pre}-rail-top`, spec: 'rail-top', name: `${label} top rail`, y: py + ph - rw, e2: [0, E * 0.3, 0] },
@@ -211,7 +219,7 @@ export class PlantationShutter implements Template {
 
       // stiles: mortises for each rail and a pin hole for every louvre
       const stileFeatures = (inner: Feature['face']): Feature[] => [
-        ...rails.map((r): Feature => ({ type: 'mortise', face: inner, dims: { length: tenonW, width: tenonT, depth: tl }, offset: r.y - py + (rw - tenonW) / 2 })),
+        ...(mt ? rails : []).map((r): Feature => ({ type: 'mortise', face: inner, dims: { length: tenonW, width: tenonT, depth: tl }, offset: r.y - py + (rw - tenonW) / 2 })),
         ...louvreYs.flat().map((yc): Feature => ({ type: 'hole', face: inner, dims: { length: d.pinDiameter, width: d.pinDiameter, depth: d.pinIntoStile + 2 }, offset: yc - py - d.pinDiameter / 2, note: 'Louvre pin hole' })),
       ];
       const stile = { ...timber, partSpecId: 'stile', specName: 'Panel stiles', length: ph, width: sw, thickness: pt, group: `panel-${i + 1}`, explode: s1 };
@@ -223,14 +231,26 @@ export class PlantationShutter implements Template {
         add({
           ...timber, id: r.id, partSpecId: r.spec, specName: r.spec === 'rail-mid' ? 'Mid rails' : r.spec === 'rail-top' ? 'Top rails' : 'Bottom rails',
           name: r.name, length: pw - 2 * sw, width: rw, thickness: pt, group: `panel-${i + 1}`, explode: s1, explode2: r.e2,
-          features: [
+          features: mt ? [
             { type: 'tenon', face: 'end-left', dims: { length: tl, width: tenonW, depth: tenonT } },
             { type: 'tenon', face: 'end-right', dims: { length: tl, width: tenonW, depth: tenonT } },
-          ],
+          ] : [],
         }, [px + sw, r.y, zc - pt / 2], 'XYZ');
         railIds.push(r.id);
-        mtJ.push(j(`j-${r.id}-l`, 'mortise-tenon', r.id, `${pre}-stile-l`, { tenonLength: tl, tenonWidth: tenonW, tenonThickness: tenonT }));
-        mtJ.push(j(`j-${r.id}-r`, 'mortise-tenon', r.id, `${pre}-stile-r`, { tenonLength: tl, tenonWidth: tenonW, tenonThickness: tenonT }));
+        if (mt) {
+          cornerJ.push(j(`j-${r.id}-l`, 'mortise-tenon', r.id, `${pre}-stile-l`, { tenonLength: tl, tenonWidth: tenonW, tenonThickness: tenonT }));
+          cornerJ.push(j(`j-${r.id}-r`, 'mortise-tenon', r.id, `${pre}-stile-r`, { tenonLength: tl, tenonWidth: tenonW, tenonThickness: tenonT }));
+          continue;
+        }
+        const byId = (id: string) => parts.find((p) => p.id === id)!;
+        for (const side of ['l', 'r'] as const) {
+          // pocket holes go in the back (window side) face
+          const { joint, fixings } = buttJoin(join, { id: `j-${r.id}-${side}`, rail: byId(r.id), post: byId(`${pre}-stile-${side}`), end: side === 'l' ? 'left' : 'right', hidden: 1 });
+          joints.push(joint);
+          parts.push(...fixings);
+          cornerJ.push(joint.id);
+          fixingIds.push(...fixings.map((f) => f.id));
+        }
       }
 
       // louvres, pins and tilt rods, per section
@@ -316,6 +336,7 @@ export class PlantationShutter implements Template {
     // ── Build steps ────────────────────────────────────────────────────────
     const pinFocus: Vec3 = [panelX[0] + sw, louvreYs[0][0], zc];
     const nLouvres = louvreIds.length / np;
+    const words = joinWording(join, { tenonLength: tl, T: pt, postDepth: sw, railWidth: rw });
     const steps: Omit<BuildStep, 'n'>[] = [
       {
         title: 'Cut the stiles', adds: stileIds, joints: [],
@@ -332,9 +353,10 @@ export class PlantationShutter implements Template {
         camera: 'detail', focus: pinFocus,
       },
       {
-        title: 'Cut the rails and tenons', adds: railIds, joints: [],
-        dimensions: [{ from: [panelX[0] + sw, py, 0], to: [panelX[0] + pw - sw, py, 0], label: `${Math.round(pw - 2 * sw)} rail shoulders (+${tl} tenon each end)` }],
-        tools: ['Mortiser', 'Tenon saw', 'Router'],
+        title: mt ? 'Cut the rails and tenons' : words.cutTitle, adds: railIds, joints: [],
+        dimensions: [{ from: [panelX[0] + sw, py, 0], to: [panelX[0] + pw - sw, py, 0], label: `${Math.round(pw - 2 * sw)} rail shoulders${words.shoulderNote}` }],
+        tools: mt ? ['Mortiser', 'Tenon saw', 'Router'] : words.cutTools,
+        tip: words.cutTip,
         camera: 'front',
       },
       {
@@ -352,10 +374,12 @@ export class PlantationShutter implements Template {
         camera: 'detail', focus: pinFocus,
       },
       {
-        title: 'Assemble the panels', adds: [], joints: [...mtJ, ...pinStileJ],
+        title: 'Assemble the panels', adds: fixingIds, joints: [...cornerJ, ...pinStileJ],
         dimensions: [{ from: [panelX[0], py, 0], to: [panelX[0] + pw, py, 0], label: `${Math.round(pw)} panel width` }],
-        tools: ['Sash cramps', 'Glue', 'Square'],
-        tip: 'Glue the rail tenons, feed every louvre pin into its hole, then cramp the second stile on and check the diagonals.',
+        tools: mt ? ['Sash cramps', 'Glue', 'Square'] : [...words.assembleTools, 'Square'],
+        tip: mt
+          ? 'Glue the rail tenons, feed every louvre pin into its hole, then cramp the second stile on and check the diagonals.'
+          : `Fix the rails to one stile first, feed every louvre pin into its hole, then join the second stile. ${words.assembleTip}`,
         camera: 'front',
       },
       {

@@ -9,3 +9,5 @@ export { PlantationShutter, LOUVRE_SIZES } from './templates/PlantationShutter';
 export type { ShutterLayout, ShutterFrame, ShutterTilt } from './templates/PlantationShutter';
 export { InputError, advancedDefaults, checkInput, pickAdvanced, resolveInputs, validateInputs } from './inputs';
 export type { InputProblem } from './inputs';
+export { JOIN_LABELS, buttJoin, dowelSize, featureAt, fixingCount, joinSelect, joinWording, pickJoin, pocketScrewLength, throughScrewSize } from './joinery';
+export type { ButtCorner, ButtMethod } from './joinery';

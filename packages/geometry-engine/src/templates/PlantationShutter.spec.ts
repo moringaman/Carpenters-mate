@@ -8,6 +8,9 @@ const configs: [string, Record<string, number>, Record<string, string>][] = [
   ['double, Z-frame, hidden tilt, mid rail', { ...base, midRailHeight: 800 }, { layout: 'double', frame: 'Z-frame', tilt: 'hidden' }],
   ['bi-fold, no frame, 63 louvres', { ...base, W: 1800 }, { layout: 'bi-fold', frame: 'none', louvre: '63' }],
   ['bi-fold, L-frame, 114 louvres, mid rail', { ...base, W: 2000, H: 1800, midRailHeight: 900 }, { layout: 'bi-fold', louvre: '114', species: 'oak' }],
+  ['double, dowelled panels', base, { layout: 'double', joints: 'dowel' }],
+  ['bi-fold, pocket-screwed panels, mid rail', { ...base, W: 1800, midRailHeight: 800 }, { layout: 'bi-fold', joints: 'pocket-screw' }],
+  ['single, screwed and plugged panels', { ...base, W: 700 }, { layout: 'single', joints: 'screw', frame: 'none' }],
 ];
 
 function overlapVolume(a: PartInstance, b: PartInstance): number {
@@ -50,7 +53,7 @@ describe.each(configs)('PlantationShutter.model (%s)', (_label, inputs, selects)
         const a = m.parts[i], b = m.parts[k];
         const v = overlapVolume(a, b);
         if (v === 0) continue;
-        const joined = m.joints.some((j) => j.parts.includes(a.id) && j.parts.includes(b.id));
+        const joined = m.joints.some((j) => [...j.parts, ...(j.fixings ?? [])].includes(a.id) && [...j.parts, ...(j.fixings ?? [])].includes(b.id));
         const recess = [...a.features, ...b.features].filter((f) => RECESS_FEATURES.has(f.type)).reduce((s, f) => s + featureVolume(f), 0);
         if (!joined || v > recess + 0.5) problems.push(`${a.id} × ${b.id}: ${Math.round(v)} mm³`);
       }
@@ -81,11 +84,17 @@ describe.each(configs)('PlantationShutter.model (%s)', (_label, inputs, selects)
     }
   });
 
-  it('has the right number of panels, each with mortise-and-tenon corners', () => {
+  it('has the right number of panels, each with corners made by the chosen join', () => {
     const panels = { single: 1, double: 2, 'bi-fold': 4 }[selects.layout as 'single' | 'double' | 'bi-fold'];
     expect(m.parts.filter((p) => p.partSpecId === 'stile')).toHaveLength(panels * 2);
     const railsPerPanel = inputs.midRailHeight ? 3 : 2;
-    expect(m.joints.filter((j) => j.type === 'mortise-tenon')).toHaveLength(panels * railsPerPanel * 2);
+    const join = selects.joints ?? 'mortise-tenon';
+    const corners = m.joints.filter((j) => j.type === join && j.parts[0].includes('-rail-'));
+    expect(corners).toHaveLength(panels * railsPerPanel * 2);
+    if (join !== 'mortise-tenon') {
+      corners.forEach((j) => expect(j.fixings!.length).toBeGreaterThanOrEqual(1));
+      expect(m.parts.flatMap((p) => p.features).filter((f) => f.type === 'tenon' || f.type === 'mortise')).toEqual([]);
+    }
   });
 
   it('louvres close fully inside each section and every louvre has two pins in drilled holes', () => {
@@ -95,7 +104,7 @@ describe.each(configs)('PlantationShutter.model (%s)', (_label, inputs, selects)
     expect(louvres.every((l) => l.tilt)).toBe(true);
     const stile = m.parts.find((p) => p.id === 'p1-stile-l')!;
     const perPanel = louvres.length / m.parts.filter((p) => p.partSpecId === 'stile').length * 2;
-    expect(stile.features.filter((f) => f.type === 'hole')).toHaveLength(perPanel);
+    expect(stile.features.filter((f) => f.note === 'Louvre pin hole')).toHaveLength(perPanel);
     // closed (vertical) louvres must stay clear of the rails: centre ± half the louvre width
     const rails = m.parts.filter((p) => p.partSpecId.startsWith('rail-') && p.id.startsWith('p1-')).map(worldBox);
     for (const l of louvres.filter((x) => x.id.startsWith('p1-'))) {

@@ -1,5 +1,6 @@
 import type { CutPart, StockItem } from '@carpenters-mate/shared-types';
 import { DEFAULT_PACKING, PackingOptions, packLengths, packSheets, round2 } from './packing';
+import { FIXINGS_SOURCE, FixingPack, fixingPack } from './fixings';
 
 export interface EstimateOptions {
   /** Material for sheet parts, e.g. "mdf" or "plywood". */
@@ -99,7 +100,8 @@ function oldest(dates: (string | null | undefined)[]): string | null {
  *   lengths with kerf and end trim;
  * - sheet parts nested onto whole sheets of the chosen material, choosing
  *   the sheet size that comes out cheapest;
- * - glass and hardware listed but not priced.
+ * - fixings from the join method (dowels, screws) in whole packs at a typical price;
+ * - glass and other hardware listed but not priced.
  */
 export function estimateCost(cutList: CutPart[], stock: StockItem[], options: EstimateOptions): CostEstimate {
   const packing = options.packing ?? DEFAULT_PACKING;
@@ -219,7 +221,29 @@ export function estimateCost(cutList: CutPart[], stock: StockItem[], options: Es
       note: 'Glass is not priced yet: get a quote from a glazier',
     });
   }
-  const hardware = cutList.filter((p) => p.category === 'hardware');
+  // fixings from the join method (dowels, screws) are bought in packs at a typical price
+  const fixings = cutList.filter((p) => p.category === 'hardware' && fixingPack(p));
+  if (fixings.length) {
+    const need = new Map<string, { pack: FixingPack; qty: number }>();
+    for (const p of fixings) {
+      const pack = fixingPack(p)!;
+      const key = `${pack.name}, pack of ${pack.packSize}`;
+      need.set(key, { pack, qty: (need.get(key)?.qty ?? 0) + p.qty });
+    }
+    const stockLines: CostLineStock[] = [...need].map(([size, { pack, qty }]) => (
+      { name: pack.name, size, count: Math.ceil(qty / pack.packSize), unitPrice: pack.price }
+    ));
+    lines.push({
+      group: 'hardware',
+      material: 'Fixings',
+      section: `${fixings.reduce((s, p) => s + p.qty, 0)} items`,
+      parts: fixings.map(dims),
+      stock: stockLines,
+      total: round2(stockLines.reduce((s, l) => s + l.count * l.unitPrice, 0)),
+      source: FIXINGS_SOURCE,
+    });
+  }
+  const hardware = cutList.filter((p) => p.category === 'hardware' && !fixingPack(p));
   if (hardware.length) {
     lines.push({
       group: 'hardware',
