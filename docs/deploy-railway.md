@@ -54,10 +54,14 @@ Add `DATABASE_SSL=true` if the connection is refused for lack of TLS.
 ## Point the mobile build at it
 
 `apps/mobile/eas.json` has `preview` (internal APK) and `production` profiles,
-each reading the EAS environment of the same name. From `apps/mobile`:
+each reading the EAS environment of the same name. Run every `eas` command
+from `apps/mobile`, never the repo root: at the root there is no app entry, so
+Metro falls back to `expo/AppEntry.js` and fails with "Unable to resolve
+module ../../App". The app is already linked to its EAS project
+(`extra.eas.projectId` in `apps/mobile/app.json`), so skip `eas init`:
 
 ```sh
-eas init                                   # once: links the Expo project
+cd apps/mobile
 eas env:create --environment preview --name EXPO_PUBLIC_API_URL \
   --value https://<name>.up.railway.app --visibility plaintext
 eas env:create --environment preview --name EXPO_PUBLIC_API_KEY \

@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "TimberScale",
-    "slug": "TimberScale",
+    "slug": "carpenters-mate",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -22,13 +22,19 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.webnostix.TimberScale"
+      "package": "com.webnostix.carpentersmate"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-asset"
-    ]
+    ],
+    "owner": "webnostix",
+    "extra": {
+      "eas": {
+        "projectId": "45cda691-5d9d-4e39-8dc2-42d0deb42961"
+      }
+    }
   }
 }
