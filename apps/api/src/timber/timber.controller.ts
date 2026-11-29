@@ -65,7 +65,7 @@ export class TimberController {
     @Query('size') size?: string,
   ) {
     const cat = category as TimberCategory;
-    
+
     if (size) {
       const timber = await this.timberService.findBySize(cat, size);
       return {
@@ -75,7 +75,7 @@ export class TimberController {
         filters: { category: cat, size },
       };
     }
-    
+
     if (type) {
       const timber = await this.timberService.findByType(cat, type);
       return {
@@ -121,8 +121,10 @@ export class TimberController {
 
   @Get(':category/price-list')
   async getPriceList(@Param('category') category: string) {
-    const timber = await this.timberService.findByCategory(category as TimberCategory);
-    
+    const timber = await this.timberService.findByCategory(
+      category as TimberCategory,
+    );
+
     type PriceItem = {
       type: string;
       price: number;
@@ -130,18 +132,21 @@ export class TimberController {
       quickCode: string | null;
     };
 
-    const groupedBySize = timber.reduce<Record<string, PriceItem[]>>((acc, item) => {
-      if (!acc[item.size]) {
-        acc[item.size] = [];
-      }
-      acc[item.size].push({
-        type: item.type,
-        price: item.price,
-        priceUnit: item.priceUnit,
-        quickCode: item.quickCode,
-      });
-      return acc;
-    }, {});
+    const groupedBySize = timber.reduce<Record<string, PriceItem[]>>(
+      (acc, item) => {
+        if (!acc[item.size]) {
+          acc[item.size] = [];
+        }
+        acc[item.size].push({
+          type: item.type,
+          price: item.price,
+          priceUnit: item.priceUnit,
+          quickCode: item.quickCode,
+        });
+        return acc;
+      },
+      {},
+    );
 
     return {
       success: true,

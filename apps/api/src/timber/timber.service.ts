@@ -74,17 +74,24 @@ export class TimberService {
     const result = await this.timberRepository
       .createQueryBuilder('timber')
       .select('DISTINCT timber.category', 'category')
-      .getRawMany();
+      .getRawMany<{ category: string }>();
     return result.map((r) => r.category);
   }
 
-  async getScrapeHealth(): Promise<{ status: 'ok' | 'stale' | 'error'; lastScrape: string | null; categoryCounts: Record<string, number>; nextScheduled: string }> {
+  async getScrapeHealth(): Promise<{
+    status: 'ok' | 'stale' | 'error';
+    lastScrape: string | null;
+    categoryCounts: Record<string, number>;
+    nextScheduled: string;
+  }> {
     const latest = await this.getLatestScrapeDate();
     const categories = await this.getCategories();
     const categoryCounts: Record<string, number> = {};
 
     for (const cat of categories) {
-      const count = await this.timberRepository.count({ where: { category: cat as any } });
+      const count = await this.timberRepository.count({
+        where: { category: cat as TimberCategory },
+      });
       categoryCounts[cat] = count;
     }
 
