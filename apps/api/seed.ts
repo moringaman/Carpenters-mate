@@ -1,6 +1,7 @@
 import './src/load-env';
 import { DataSource } from 'typeorm';
 import { Timber, TimberCategory } from './src/timber/timber.entity';
+import { databaseSsl } from './src/config/database';
 
 // Seeds the database in DATABASE_URL (see apps/api/.env) with a SAMPLE price
 // list (source 'stub': listing "From" prices with no sizes, so the app can't
@@ -15,6 +16,7 @@ if (!process.env.DATABASE_URL) {
 const dataSource = new DataSource({
   type: 'postgres',
   url: process.env.DATABASE_URL,
+  ssl: databaseSsl(),
   entities: [Timber],
   synchronize: true,
 });

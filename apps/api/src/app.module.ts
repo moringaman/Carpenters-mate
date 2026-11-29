@@ -8,23 +8,14 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { TimberModule } from './timber/timber.module';
 import { ApiKeyGuard } from './auth/api-key.guard';
+import { typeOrmOptions } from './config/database';
 
 @Module({
   imports: [
     HealthModule,
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60000, limit: 100 }] }),
-    TypeOrmModule.forRoot({
-      type: 'postgres',
-      url: process.env.DATABASE_URL,
-      ssl:
-        process.env.NODE_ENV === 'production'
-          ? { rejectUnauthorized: false }
-          : false,
-      entities: [__dirname + '/**/*.entity{.ts,.js}'],
-      synchronize: true,
-      logging: process.env.NODE_ENV !== 'production',
-    }),
+    TypeOrmModule.forRoot(typeOrmOptions()),
     TimberModule,
   ],
   controllers: [AppController],
