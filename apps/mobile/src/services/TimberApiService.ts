@@ -4,10 +4,12 @@ import type { StockItem } from '@carpenters-mate/shared-types';
 // Dev: the API on this machine (see apps/api/.env PORT). The Android emulator
 // reaches the host through 10.0.2.2; iOS simulator and web use localhost.
 // A physical device needs EXPO_PUBLIC_API_URL=http://<your-LAN-IP>:3003.
+// EAS builds get EXPO_PUBLIC_API_URL (the Railway URL) from the EAS
+// environment named in eas.json; a release build without it has no API.
 const DEV_HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
 const DEV_API_URL = `http://${DEV_HOST}:3003`;
 
-const API_ROOT = process.env.EXPO_PUBLIC_API_URL ?? (__DEV__ ? DEV_API_URL : 'http://192.168.0.122:3003');
+const API_ROOT = process.env.EXPO_PUBLIC_API_URL?.trim() || (__DEV__ ? DEV_API_URL : '');
 const API_BASE_URL = `${API_ROOT.replace(/\/$/, '')}/timber`;
 
 // The API rejects requests without the x-api-key header (apps/api/.env API_KEY).
@@ -56,6 +58,9 @@ class TimberApiService {
       return cached.data;
     }
 
+    if (!API_ROOT) {
+      throw new Error('No API URL in this build: set EXPO_PUBLIC_API_URL for the EAS environment and rebuild');
+    }
     const response = await fetch(url, { headers: API_KEY ? { 'x-api-key': API_KEY } : undefined });
     if (!response.ok) {
       throw new Error(`Failed to fetch timber data: ${response.statusText}`);
