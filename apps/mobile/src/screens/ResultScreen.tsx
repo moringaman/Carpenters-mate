@@ -19,9 +19,10 @@ import type { Template } from "@carpenters-mate/geometry-engine";
 const MODEL_TEMPLATES = new Set<string>(([new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor()] as Template[]).filter((t) => typeof t.model === "function").map((t) => t.id));
 import { useTheme } from "../theme";
 import { Backdrop, Button, Card, SectionHeader, EmptyState, Heading, HatchedProgress, IconButton, PillTabs, Stat } from "../components/ui";
-import TimberPriceCard from "../components/TimberPriceCard";
+import TimberPriceCard, { useMaterials } from "../components/TimberPriceCard";
+import ShoppingListCard from "../components/ShoppingListCard";
 
-type Tab = "cut-list" | "glass" | "weights" | "cost";
+type Tab = "cut-list" | "shopping" | "glass" | "weights" | "cost";
 
 const TEMPLATE_NAMES: Record<string, string> = {
   "box-sash": "Box Sash Window",
@@ -54,6 +55,8 @@ export default function ResultScreen({ navigation, route }: Props) {
   const showWeights = (weights?.totalWeight ?? 0) > 0;
 
   const [activeTab, setActiveTab] = useState<Tab>("cut-list");
+  // shared by the Shopping list and Cost tabs so both price the same materials
+  const materials = useMaterials(selects?.woodSpecies || "pine");
 
   const templateName = TEMPLATE_NAMES[templateId] ?? templateId;
 
@@ -64,6 +67,7 @@ export default function ResultScreen({ navigation, route }: Props) {
 
   const visibleTabs: { id: Tab; label: string }[] = [
     { id: "cut-list", label: "Cut List" },
+    { id: "shopping", label: "Shopping List" },
     ...(showGlass ? [{ id: "glass" as Tab, label: "Glass" }] : []),
     ...(showWeights ? [{ id: "weights" as Tab, label: "Weights" }] : []),
     { id: "cost", label: "Cost" },
@@ -182,6 +186,8 @@ export default function ResultScreen({ navigation, route }: Props) {
             </View>
           ))}
 
+        {activeTab === "shopping" && <ShoppingListCard cutList={cutList} title={templateName} materials={materials} />}
+
         {activeTab === "glass" && showGlass && glass && (
           <>
             <Card variant="elevated" style={{ marginBottom: spacing.md }}>
@@ -287,7 +293,7 @@ export default function ResultScreen({ navigation, route }: Props) {
         )}
 
         {activeTab === "cost" && (
-          <TimberPriceCard cutList={cutList} woodSpecies={selects?.woodSpecies || "pine"} />
+          <TimberPriceCard cutList={cutList} woodSpecies={selects?.woodSpecies || "pine"} materials={materials} />
         )}
       </ScrollView>
     </SafeAreaView>

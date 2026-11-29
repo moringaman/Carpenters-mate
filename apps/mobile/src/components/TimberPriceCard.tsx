@@ -11,10 +11,19 @@ interface TimberPriceCardProps {
   cutList: CutPart[];
   /** The template's species select (pine, oak, sapele, accoya). */
   woodSpecies: string;
+  /** Pass these to share the material choice with other tabs (e.g. the shopping list). */
+  materials?: Materials;
 }
 
-const SHEET_MATERIALS = ['mdf', 'plywood'];
-const SOLID_MATERIALS = ['redwood', 'whitewood', 'oak', 'sapele', 'accoya'];
+export interface Materials {
+  sheet: string;
+  solid: string;
+  setSheet: (m: string) => void;
+  setSolid: (m: string) => void;
+}
+
+export const SHEET_MATERIALS = ['mdf', 'plywood'];
+export const SOLID_MATERIALS = ['redwood', 'whitewood', 'oak', 'sapele', 'accoya'];
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return '';
@@ -28,7 +37,7 @@ function sourceLabel(line: CostLine): string {
   return line.fetchedAt ? `${who}, ${formatDate(line.fetchedAt)}` : who;
 }
 
-function Selector({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (v: string) => void }) {
+export function Selector({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (v: string) => void }) {
   return (
     <>
       <Text style={styles.sectionTitle}>{label}</Text>
@@ -94,9 +103,16 @@ function LineCard({ line }: { line: CostLine }) {
   );
 }
 
-export default function TimberPriceCard({ cutList, woodSpecies }: TimberPriceCardProps) {
-  const [sheetMaterial, setSheetMaterial] = useState('mdf');
-  const [solidMaterial, setSolidMaterial] = useState(solidMaterialForSpecies(woodSpecies));
+/** Sheet / solid material choice, local unless the caller passes shared state. */
+export function useMaterials(woodSpecies: string): Materials {
+  const [sheet, setSheet] = useState('mdf');
+  const [solid, setSolid] = useState(solidMaterialForSpecies(woodSpecies));
+  return { sheet, solid, setSheet, setSolid };
+}
+
+export default function TimberPriceCard({ cutList, woodSpecies, materials }: TimberPriceCardProps) {
+  const local = useMaterials(woodSpecies);
+  const { sheet: sheetMaterial, solid: solidMaterial, setSheet: setSheetMaterial, setSolid: setSolidMaterial } = materials ?? local;
   const { estimate, isLoading, error, reload } = usePricing(cutList, sheetMaterial, solidMaterial);
 
   const hasSheet = cutList.some((p) => p.category === 'sheet');
