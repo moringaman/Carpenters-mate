@@ -11,6 +11,7 @@ import {
   woodSpeciesOptions,
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
+import { beforeYouStart, finishSteps, frameJoinGuide, guide, SAFETY } from '../guidance';
 import { featureAt, joinCorner, joinSelect, joinWording, pickJoin } from '../joinery';
 import type { JoinMethod } from '@carpenters-mate/shared-types';
 
@@ -231,7 +232,9 @@ export class PanelDoor implements Template {
 
     // ── Build steps ────────────────────────────────────────────────────────
     const words = joinWording(join, { tenonLength: tl, T: D, postDepth: sw, railWidth: tw });
+    const fg = frameJoinGuide(join, { T: D, postDepth: sw, railWidth: tw, tenonLength: tl, tenonThickness: tt, frame: 'door', through: mt && through });
     const firstRow = rows[0];
+    const railList = rails.map((r) => `${r.name.toLowerCase()} ${r.width} mm`).join(', ');
     const steps: Omit<BuildStep, 'n'>[] = [
       {
         title: 'Mark out the stiles', adds: stileIds, joints: [],
@@ -239,6 +242,25 @@ export class PanelDoor implements Template {
         tools: ['Tape measure', 'Square', 'Marking gauge'],
         tip: `Clamp the stiles together and square the rail positions across both, so the joints line up.${mt && through ? ' Mark the mortises on both edges: through mortises are chopped from each side to meet in the middle.' : ''}`,
         camera: 'front',
+        guide: guide(
+          'The two stiles run the full height and every rail joins into them, so marking both together is what makes the door come out square and the rails line up.',
+          {
+            markingOut: [
+              `Plane the stiles straight and square to ${sw} × ${D} mm and cut them to ${H} mm${mt ? ', or leave them about 25 mm long at each end as horns so the ends do not split while you chop the mortises' : ''}.`,
+              'Pick the face side and face edge of each stile and mark them. The face edges go towards the inside of the door.',
+              'Clamp the two stiles together, face edges up and ends level.',
+              `Measure every rail position from the bottom end and square it across both stiles at once: rails are ${railList} wide.`,
+              'Write the name of each rail across its position so nothing gets swapped later.',
+            ],
+            how: ['Unclamp, and carry the lines round onto the face and back of each stile with a square.'],
+            checks: ['Lay the stiles side by side again: every line should meet its partner exactly.'],
+            safety: [SAFETY.heavy],
+            mistakes: [
+              'Measuring each stile separately with a tape: small errors add up and the rails end up out of line. Mark both at once.',
+              'Marking a pair of left stiles. Lay them out as they sit in the door, face sides up, before you mark.',
+            ],
+          },
+        ),
       },
       {
         title: mt ? 'Cut the rails, muntins and joints' : words.cutTitle, adds: [...rails.map((r) => r.id), ...muntinIds], joints: [],
@@ -248,6 +270,17 @@ export class PanelDoor implements Template {
           ? `Tenons are ${tt} mm thick, lined up with the panel grooves, and ${through ? 'run right through the stiles to be wedged' : `${tl} mm long`}.${split ? ' Muntins get short stub tenons into the rails.' : ''}`
           : `${words.cutTip}${split ? ' Muntins are dowelled to the rails.' : ''}`,
         camera: 'front',
+        guide: guide(
+          'These joints hold the door together for decades. A door is heavy and gets slammed, so the joints need to be tight.',
+          {
+            markingOut: [
+              `Cut the rails to ${railLen} mm between the shoulders${mt ? ` plus the tenon at each end (${through ? `the full ${sw} mm stile width, plus a little to trim` : `${tl} mm`})` : ''}.`,
+              ...(split ? [`Cut each muntin to the gap between its rails plus ${mt ? 'a short stub tenon at each end' : 'nothing extra (it is dowelled)'}.`] : []),
+            ],
+            how: mt ? [`Keep the tenons ${tt} mm thick and in the middle of the thickness, so they line up with the ${pt} mm panel grooves cut next.`] : [],
+          },
+          fg.cut,
+        ),
       },
       {
         title: 'Plough the panel grooves', adds: [], joints: [],
@@ -255,6 +288,27 @@ export class PanelDoor implements Template {
         tools: ['Plough plane or router table', `${pt} mm groove cutter`],
         tip: `Groove every inside edge ${pt} mm wide and ${gd} mm deep, centred on the thickness so it lines up with the ${mt ? 'tenons' : 'joints'}.`,
         camera: 'detail', focus: [sw, firstRow.y0 + (firstRow.y1 - firstRow.y0) / 2, zc],
+        guide: guide(
+          'The panels sit loose in these grooves. Solid wood swells and shrinks across its width with the seasons, so a glued panel would split; a floating panel just moves in its groove.',
+          {
+            markingOut: [
+              'Mark every edge that faces a panel with a pencil squiggle: the inside edges of the stiles, both edges of middle rails and muntins, and one edge of the top and bottom rails.',
+              `Set a marking gauge from the face side to show the groove: ${pt} mm wide, centred in the ${D} mm thickness.`,
+            ],
+            how: [
+              `Set the plough plane or router fence so the cutter sits on your gauge lines, and the depth stop to ${gd} mm.`,
+              'Always run the fence against the face side, so every groove is the same distance from the face.',
+              'Take several light passes rather than one deep one.',
+              ...(mt ? ['On the stiles, the groove runs into the mortises: that is fine, as the tenon fills it.'] : ['On the stiles, stop the groove short of the ends, or fill the exposed end with a small glued plug after assembly.']),
+            ],
+            checks: ['Try an offcut of panel thickness in each groove: it should slide along without forcing.'],
+            safety: [SAFETY.router],
+            mistakes: [
+              'Running the fence against the back on some pieces: the grooves will not line up at the corners.',
+              'Grooving an outside edge by mistake. Check for your pencil squiggle every time.',
+            ],
+          },
+        ),
       },
     ];
     if (split) {
@@ -264,6 +318,24 @@ export class PanelDoor implements Template {
         tools: mt ? ['Mortise chisel', 'Mallet'] : ['Dowel jig', 'Drill'],
         tip: 'Dry fit each muntin between its rails and check it sits square and in the middle of the door.',
         camera: 'front',
+        guide: guide(
+          'The muntins split each row into a left and right panel. They must sit exactly in the middle, or the panels will be different widths and it will show.',
+          {
+            markingOut: [
+              `Find the centre of each rail (half the rail length from either shoulder) and mark the muntin, ${mw} mm wide, either side of it.`,
+              mt ? 'Mark a short stub mortise in the rail edge between those lines, in line with the groove.' : 'Mark two dowel positions across the muntin end and the rail edge together.',
+            ],
+            how: mt
+              ? ['Chop each stub mortise in the rail edge (the groove gives you a start), and cut the stub tenons on the muntin ends to fit.']
+              : ['Drill matching dowel holes in the muntin ends and the rail edges with the jig against the face side.'],
+            checks: [
+              'Dry fit each muntin between its rails: it should be square to them and the same distance from both stiles.',
+              'Its grooves should line up with the grooves in the rails.',
+            ],
+            safety: [mt ? SAFETY.chisel : SAFETY.drill],
+            mistakes: ['Measuring the centre from the outside of the stile instead of the shoulder line.'],
+          },
+        ),
       });
     }
     const panel1 = byId(panelIds[0]);
@@ -274,6 +346,30 @@ export class PanelDoor implements Template {
         tools: ['Panel-raising cutter or plane', 'Table saw'],
         tip: `Cut each panel ${pc} mm short of the groove bottom on every edge so it can move. Fit the panel edges to slide into the ${pt} mm grooves without forcing.`,
         camera: 'iso',
+        guide: guide(
+          'Raising means bevelling the edges of a thick panel down so they fit the groove. The flat raised middle is the field, and it gives the door its traditional look.',
+          {
+            markingOut: [
+              `Measure each opening between the bottoms of the grooves, then take off ${pc} mm on each edge. For the first panel that gives ${panel1.size.width} × ${panel1.size.length} mm.`,
+              'Run the grain up and down the door on every panel.',
+              `Mark the edge thickness (${pt} mm) round the edges of each panel with a gauge, and pencil the edge of the field on the face about 40 mm in.`,
+            ],
+            how: [
+              'Cut the panels to size, square.',
+              'Raise the edges with a panel-raising cutter in a router table, taking light passes, or with a plane working down to your lines. Do the end grain edges first so any break-out is cleaned off by the long edges.',
+              'Sand or finish the panels now (including the edges that go in the grooves), so bare wood does not show if they shrink later.',
+            ],
+            checks: [
+              'Each panel edge should slide into a groove offcut without forcing.',
+              `With the panel in the dry-fitted frame there should be about ${pc} mm of space at each edge.`,
+            ],
+            safety: [SAFETY.router, SAFETY.tableSaw, SAFETY.dust],
+            mistakes: [
+              'Cutting panels to fill the grooves completely: in a damp winter they swell and push the joints apart.',
+              'Leaving the panel edges unfinished: a pale stripe appears when the panel shrinks in summer.',
+            ],
+          },
+        ),
       },
       {
         title: 'Glue up the door', adds: cornerFix, joints: [...cornerJ.map((j) => j.id), ...grooveJ.map((j) => j.id)],
@@ -281,6 +377,17 @@ export class PanelDoor implements Template {
         tools: mt ? ['Sash cramps', 'Glue', 'Hardwood wedges', 'Square'] : [...words.assembleTools, 'Square'],
         tip: `Glue the frame joints only: the panels float in their grooves. ${mt && through ? 'Drive glued wedges into each through tenon, then check the diagonals.' : words.assembleTip}`,
         camera: 'front',
+        guide: guide(
+          'This brings everything together. Glue only the frame joints: the panels must stay free to move.',
+          {
+            how: [
+              `Lay one stile on the bench and stand the rails in it${split ? ', with the muntins between them' : ''}, then slide the panels into their grooves before the second stile goes on.`,
+              'Do this whole sequence once without glue so you know the order.',
+              'Keep glue out of the grooves. Put a dab of silicone or a small rubber spacer in the middle of each panel edge if you want to stop rattles.',
+            ],
+          },
+          fg.assemble,
+        ),
       },
       {
         title: 'Clean up and fit', adds: [], joints: [],
@@ -288,6 +395,25 @@ export class PanelDoor implements Template {
         tools: ['Flush-cut saw', 'Smoothing plane', 'Sander'],
         tip: `${mt && through ? 'Saw the wedges and tenon ends flush with the stile edges, then plane' : 'Plane'} the door to its opening with about 2 to 3 mm gaps all round.`,
         camera: 'iso',
+        guide: guide(
+          'Doorways are rarely square. Fitting the door to its own opening is what makes it close nicely with even gaps.',
+          {
+            how: [
+              ...(mt && through ? ['Saw the wedges and the ends of the tenons off flush with the stile edges with a flush-cut saw.'] : []),
+              ...(mt ? ['Saw off the horns at the top and bottom of the stiles, flush with the rails.'] : []),
+              'Plane the faces flush across the joints, working from the stiles onto the rails.',
+              'Offer the door into the opening on packers and mark where it needs trimming: about 2 to 3 mm gap at the sides and top, and enough at the bottom to clear the floor covering.',
+              'Plane the edges to your lines, putting a slight back bevel (lower at the back) on the lock edge so it closes without catching.',
+              'Plane towards the middle on the top and bottom edges so you do not split the corners of the stiles.',
+            ],
+            checks: ['Hold the door in the opening on packers: gaps should be even down both sides and across the top.'],
+            safety: [SAFETY.saw, SAFETY.dust, SAFETY.heavy],
+            mistakes: [
+              'Planing right off the end of a stile, which splits out the corner. Plane in from each end, or clamp a scrap block on.',
+              'Taking all the trimming off one edge, so the stiles end up different widths. Share it between both edges.',
+            ],
+          },
+        ),
       },
     );
 
@@ -296,7 +422,11 @@ export class PanelDoor implements Template {
       overall: { width: W, height: H, depth: D },
       parts,
       joints,
-      steps: steps.map((s, i) => ({ n: i + 1, ...s })),
+      steps: finishSteps(this.id, steps),
+      beforeYouStart: beforeYouStart([
+        'Buy timber that is straight and dry (kiln dried, 10 to 12% moisture). A door made from bent or wet timber will twist after it is hung.',
+        'Measure the doorway at the top, middle and bottom, and use the smallest of each. Plan to plane the door to fit at the end.',
+      ]),
     };
   }
 }

@@ -13,6 +13,7 @@ import {
   woodSpeciesOptions,
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
+import { beforeYouStart, CHECK, finishSteps, frameJoinGuide, guide, SAFETY } from '../guidance';
 import { joinCorner, joinSelect, joinWording, pickJoin } from '../joinery';
 import type { JoinMethod } from '@carpenters-mate/shared-types';
 
@@ -327,6 +328,8 @@ export class PlantationShutter implements Template {
     const pinFocus: Vec3 = [panelX[0] + sw, louvreYs[0][0], zc];
     const nLouvres = louvreIds.length / np;
     const words = joinWording(join, { tenonLength: tl, T: pt, postDepth: sw, railWidth: rw });
+    const fg = frameJoinGuide(join, { T: pt, postDepth: sw, railWidth: rw, tenonLength: tl, tenonThickness: tenonT, frame: 'panel' });
+    const panels = np === 1 ? 'the panel' : `all ${np} panels`;
     const steps: Omit<BuildStep, 'n'>[] = [
       {
         title: 'Cut the stiles', adds: stileIds, joints: [],
@@ -334,6 +337,20 @@ export class PlantationShutter implements Template {
         tools: ['Table saw', 'Planer', 'Square'],
         tip: `Mark all ${stileIds.length} stiles together so the pin holes line up across the panels.`,
         camera: 'iso',
+        guide: guide(
+          `The stiles are the uprights of each shutter panel. They hold the louvres, so all ${stileIds.length} must be identical or the louvres will not line up from panel to panel.`,
+          {
+            markingOut: [
+              `Plane all ${stileIds.length} stiles straight to ${sw} × ${pt} mm and cut them to ${ph} mm long. That is the recess height${ft ? ` less the ${ft} mm frame top and bottom` : ''} and a ${tg} mm gap above and below.`,
+              'Mark the face side and face edge of each one. The face edges face the louvres.',
+              `Clamp them all together, face edges up and ends level, and square the rail positions (${rw} mm wide at each end${railIds.length > 2 * np ? ', plus the mid rail' : ''}) across all of them at once.`,
+            ],
+            how: ['Number the stiles in pairs (1L, 1R, 2L, 2R...) so each pair stays together.'],
+            checks: ['Stand the stiles side by side: they should be exactly the same length, and every line should line up.'],
+            safety: [SAFETY.tableSaw],
+            mistakes: ['Cutting each stile to length separately with a tape: small differences show as louvres out of line between panels.'],
+          },
+        ),
       },
       {
         title: 'Drill the louvre pin holes', adds: [], joints: [],
@@ -341,6 +358,26 @@ export class PlantationShutter implements Template {
         tools: ['Louvre drilling jig', `${d.pinDiameter} mm brad-point bit`, 'Depth stop'],
         tip: `Holes on the centre line of each stile, ${pitch} mm apart (louvre ${lw} minus ${d.louvreOverlap} overlap), ${d.pinIntoStile + 2} mm deep.`,
         camera: 'detail', focus: pinFocus,
+        guide: guide(
+          `Each louvre turns on a pin at each end that sits in a hole in the stile. The holes are ${pitch} mm apart (the pitch), so that when the louvres close each one overlaps the next by ${d.louvreOverlap} mm and blocks the light.`,
+          {
+            markingOut: [
+              'Gauge a centre line down the inside edge of each stile, from the face side.',
+              `Mark the first hole ${Math.round(louvreYs[0][0] - py)} mm up from the bottom of the stile, then every ${pitch} mm: ${nLouvres} holes per stile.`,
+              'Mark one stile, then clamp it to the others and transfer the marks across with a square, or use a drilling jig set to the pitch.',
+            ],
+            how: [
+              `Fit a ${d.pinDiameter} mm brad-point bit with a depth stop for ${d.pinIntoStile + 2} mm.`,
+              'Drill every hole square to the edge, on the centre line. A drill stand or jig keeps them square.',
+            ],
+            checks: ['Push a pin into a few holes: they should all stand upright and the same height.'],
+            safety: [SAFETY.drill],
+            mistakes: [
+              'Starting the holes from the top on some stiles and the bottom on others. Always measure from the bottom.',
+              'Drilling off the centre line: the louvres will rub on the face of the frame. Use the gauge line and a brad-point bit.',
+            ],
+          },
+        ),
       },
       {
         title: mt ? 'Cut the rails and tenons' : words.cutTitle, adds: railIds, joints: [],
@@ -348,6 +385,11 @@ export class PlantationShutter implements Template {
         tools: mt ? ['Mortiser', 'Tenon saw', 'Router'] : words.cutTools,
         tip: words.cutTip,
         camera: 'front',
+        guide: guide(
+          'The rails hold the stiles apart and keep the panel square. Every rail must be exactly the same length, or the louvres will be too tight or too loose.',
+          { markingOut: [`Cut the rails to ${Math.round(pw - 2 * sw)} mm between the shoulders${mt ? `, plus a ${tl} mm tenon each end` : ''}. Cut them all with a stop block on the saw so they match exactly.`] },
+          fg.cut,
+        ),
       },
       {
         title: 'Cut the louvres', adds: louvreIds, joints: [],
@@ -355,6 +397,24 @@ export class PlantationShutter implements Template {
         tools: ['Louvre profile cutter', 'Mitre saw', `${d.pinDiameter} mm drill`],
         tip: `${nLouvres} louvres per panel, ${lw} × ${bt} mm, cut ${pc} mm short each end for running clearance.`,
         camera: 'iso',
+        guide: guide(
+          'Louvres are the slats that tilt. They are cut a little shorter than the gap between the stiles so they can turn without rubbing.',
+          {
+            markingOut: [
+              `You need ${louvreIds.length} louvres in all (${nLouvres} per panel), each ${Math.round(louvreLen)} mm long: the gap between the stiles less ${pc} mm at each end.`,
+              'Mark the centre of each end, halfway across the width and the thickness, for the pin hole.',
+            ],
+            how: [
+              `Buy ready-profiled ${lw} × ${bt} mm louvre stock, or shape it with a louvre profile cutter in a router table: an oval section, thicker in the middle.`,
+              'Cut them all to length on a mitre saw against a stop block, so every one is the same.',
+              `Drill a ${d.pinDiameter} mm hole in the centre of each end, as deep as the pin is long less ${d.pinIntoStile} mm. A simple jig (a block with a hole in it) keeps every hole central.`,
+              'Sand and finish the louvres now; it is much harder once they are in the panel.',
+            ],
+            checks: ['Lay a louvre between a pair of dry-fitted stiles: it should have a little play at each end.'],
+            safety: [SAFETY.saw, SAFETY.router, SAFETY.dust],
+            mistakes: ['Pin holes off centre: the louvre wobbles as it turns and will not close in line with its neighbours.'],
+          },
+        ),
       },
       {
         title: 'Fit the louvre pins', adds: pinIds, joints: pinLouvreJ,
@@ -362,6 +422,18 @@ export class PlantationShutter implements Template {
         tools: ['Pin setting tool', 'Mallet'],
         tip: `Tap a ${d.pinLength} mm pin into each louvre end, leaving ${d.pinIntoStile} mm proud.`,
         camera: 'detail', focus: pinFocus,
+        guide: guide(
+          'The pins are the pivots. They must all stick out the same amount so every louvre sits the same in the panel.',
+          {
+            how: [
+              `Tap a ${d.pinLength} mm pin into each end of every louvre, using a pin setting tool (or a block drilled ${d.pinIntoStile} mm deep) so exactly ${d.pinIntoStile} mm stays proud.`,
+              'Most louvre pins are plastic with a ridged end that grips in the louvre and a smooth end that turns in the stile. Check you have them the right way round.',
+            ],
+            checks: [`Measure a few pins: each should stand ${d.pinIntoStile} mm proud of the louvre end.`],
+            safety: [],
+            mistakes: ['Driving pins without a stop: some go in deeper and those louvres will fall out of their holes.'],
+          },
+        ),
       },
       {
         title: 'Assemble the panels', adds: fixingIds, joints: [...cornerJ, ...pinStileJ],
@@ -371,6 +443,20 @@ export class PlantationShutter implements Template {
           ? 'Glue the rail tenons, feed every louvre pin into its hole, then cramp the second stile on and check the diagonals.'
           : `Fix the rails to one stile first, feed every louvre pin into its hole, then join the second stile. ${words.assembleTip}`,
         camera: 'front',
+        guide: guide(
+          'This is the trickiest step: all the louvres have to be fed into their holes at the same time as the second stile goes on. A calm dry run first makes it easy.',
+          {
+            how: [
+              `Lay one stile flat, holes up. ${mt ? 'Fit the rails into its mortises.' : 'Join the rails to it.'}`,
+              'Push one end pin of every louvre into its hole in that stile.',
+              'Lower the second stile on, starting at one end and guiding each louvre pin into its hole as you go. A helper is useful here.',
+              'Close the joints with cramps across the rails.',
+              `Do the whole thing dry first, then repeat with glue on the rail joints only. Keep glue away from the louvre pins.`,
+            ],
+          },
+          fg.assemble,
+          { checks: [`Every louvre should turn freely with a little resistance. Repeat for ${panels}.`] },
+        ),
       },
       {
         title: tilt === 'front' ? 'Fit the tilt rods' : 'Fit the hidden tilt bars', adds: rodIds, joints: rodJ,
@@ -378,6 +464,24 @@ export class PlantationShutter implements Template {
         tools: tilt === 'front' ? ['Tilt rod staples', 'Staple tool'] : ['Hidden tilt bar', 'Screwdriver'],
         tip: 'Close all the louvres first so the rod goes on straight.',
         camera: tilt === 'front' ? 'front' : 'back',
+        guide: guide(
+          'The tilt rod links every louvre so moving one moves them all together.',
+          {
+            how: tilt === 'front'
+              ? [
+                'Close all the louvres and hold them closed with a strip of masking tape.',
+                'Lay the tilt rod down the middle of the louvres, its top end just below the top rail.',
+                'Fix one staple into the rod and one into the front edge of each louvre, linked together, using the staple tool so they all go in at the same depth.',
+              ]
+              : [
+                'Close all the louvres and hold them closed with masking tape.',
+                'Screw the hidden tilt bar to the back edge of the louvres, near one stile, following the maker\'s spacing.',
+              ],
+            checks: ['Remove the tape and move the rod or one louvre: all louvres should move together and close fully.'],
+            safety: [],
+            mistakes: ['Fitting the rod with the louvres open: they end up at slightly different angles and never close neatly.'],
+          },
+        ),
       },
       {
         title: frame === 'none' ? 'Check the recess' : `Make and fit the ${frame}`, adds: frameIds, joints: frameJ,
@@ -385,6 +489,31 @@ export class PlantationShutter implements Template {
         tools: frame === 'none' ? ['Tape measure', 'Spirit level'] : ['Mitre saw', 'Drill/driver', 'Packers', 'Spirit level'],
         tip: 'Measure the recess width at top, middle and bottom; pack the frame so it is square even if the recess is not.',
         camera: 'iso',
+        guide: guide(
+          frame === 'none'
+            ? 'With no frame, the panels hang straight off the recess, so the recess itself must be square and plumb.'
+            : `The ${frame} gives the panels a square opening to hang in, whatever shape the window recess is. It also hides the gap round the edge.`,
+          {
+            markingOut: [
+              `Measure the recess width at the top, middle and bottom and the height at both sides and the middle. The plan uses ${W} × ${H} mm; if any measurement is smaller, use the smallest.`,
+              'Measure both diagonals of the recess so you know how far out of square it is.',
+              ...(frame === 'none' ? [] : [`Cut the frame sides to ${H} mm and the head and sill to ${W - 2 * ft} mm to fit between them.`]),
+            ],
+            how: frame === 'none'
+              ? ['Check the recess sides with a spirit level. If they are more than 3 mm out of plumb, fit a frame instead.']
+              : [
+                'Screw the head and sill between the sides with two 50 mm screws at each corner, pilot-drilled.',
+                'Offer the frame into the recess. Slide packers behind the sides at each fixing point until the sides are plumb and the frame is square.',
+                'Drill through the frame and packers into the wall, plug the holes, and screw the frame in. Do not over-tighten: that bends the frame round the packers.',
+              ],
+            checks: [CHECK.diagonals('the frame'), 'Check each frame side is plumb with a spirit level.'],
+            safety: [SAFETY.electric, SAFETY.ladder],
+            mistakes: [
+              'Pushing the frame tight to an out-of-square recess so the frame is out of square too. Pack it square; the frame flange hides the gaps.',
+              'Drilling near a socket or a light switch line without checking for cables.',
+            ],
+          },
+        ),
       },
       {
         title: layout === 'bi-fold' ? 'Hinge the bi-fold pairs and hang them' : 'Hang the panels', adds: hingeIds, joints: hingeJ,
@@ -394,6 +523,21 @@ export class PlantationShutter implements Template {
           ? 'Hinge each pair together on the bench first, then hang each pair from its frame side.'
           : `Hang with ${g} mm spacers at the hinge side and ${tg} mm top and bottom.`,
         camera: 'front',
+        guide: guide(
+          'Hanging on spacers gives even gaps all round, so the panels open and close without rubbing.',
+          {
+            markingOut: ['Mark hinge positions about 100 mm from the top and bottom of each hinge stile (add a middle hinge on tall panels), on the stile and the frame together.'],
+            how: [
+              ...(layout === 'bi-fold' ? ['Lay each pair of panels face down, edge to edge with a spacer between them, and screw the hinges that join them.'] : []),
+              'Screw the hinges to the panel first, pilot-drilling every hole.',
+              `Stand the panel in the opening on ${tg} mm packers, with ${g} mm spacers at the hinge side, and screw the hinges to the frame${frame === 'none' ? ' or recess' : ''}.`,
+              'Fit one screw per hinge first, check the panel swings and the gaps are even, then fit the rest.',
+            ],
+            checks: [`Gaps: ${g} mm at the hinge side, ${tg} mm top and bottom${np > 1 ? `, ${mg} mm where panels meet` : ''}. Open and close every panel: nothing should rub.`],
+            safety: [SAFETY.drill],
+            mistakes: ['Driving all the screws before checking the swing: if it binds, you have to fill and redrill the holes.'],
+          },
+        ),
       },
       {
         title: 'Adjust and finish', adds: [], joints: [],
@@ -401,6 +545,19 @@ export class PlantationShutter implements Template {
         tools: ['Screwdriver', 'Tension screw key'],
         tip: 'Set the louvre tension so blades stay where you put them, and even up the meeting gap.',
         camera: 'iso',
+        guide: guide(
+          'Small adjustments make the difference between shutters that feel cheap and ones that feel solid.',
+          {
+            how: [
+              'Tighten the tension screws in the stile edge (if fitted) until the louvres stay at any angle without drooping, but still move easily.',
+              'Adjust the hinges or add thin hinge packers so the gaps are even and the panels close flat.',
+              'Fit magnetic catches where panels meet or close against the frame.',
+            ],
+            checks: ['Every louvre stays put at any angle, and all panels close flat with even gaps.'],
+            safety: [],
+            mistakes: ['Over-tightening the tension so the louvres are stiff and the pins wear.'],
+          },
+        ),
       },
     ];
 
@@ -409,7 +566,12 @@ export class PlantationShutter implements Template {
       overall: { width: W, height: H, depth },
       parts,
       joints,
-      steps: steps.map((s, i) => ({ n: i + 1, ...s })),
+      steps: finishSteps(this.id, steps),
+      beforeYouStart: beforeYouStart([
+        'Measure the window recess before you buy timber: width at the top, middle and bottom, height at both sides. Use the smallest.',
+        'Check the window handles and catches will clear the shutters when the louvres are open.',
+        `There are a lot of identical parts (${louvreIds.length} louvres). Set up stop blocks and jigs once and cut every matching part in one go.`,
+      ]),
     };
   }
 }

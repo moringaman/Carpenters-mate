@@ -11,6 +11,7 @@ import {
   Vec3,
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
+import { beforeYouStart, carcassJoinGuide, CHECK, finishSteps, guide, SAFETY } from '../guidance';
 import { buttJoin, dowelSize, featureAt, joinSelect, pickJoin, pocketScrewLength, throughScrewSize } from '../joinery';
 import type { ButtMethod } from '../joinery';
 import type { JoinMethod } from '@carpenters-mate/shared-types';
@@ -354,6 +355,7 @@ export class KitchenBaseUnit implements Template {
       'pocket-screw': 'Drill the pocket holes on the underside of the bottom and the top of the rails, where the legs and worktop hide them.',
       screw: 'Screw through the sides into the panel edges; pilot-drill so the board edges do not split.',
     };
+    const cg = carcassJoinGuide(join, t, t);
     const steps: Omit<BuildStep, 'n'>[] = [
       {
         title: 'Prepare the sides', adds: ['kb-side-l', 'kb-side-r'], joints: [],
@@ -369,6 +371,29 @@ export class KitchenBaseUnit implements Template {
           'Mark them as a mirrored pair.',
         ].filter(Boolean).join(' '),
         camera: 'iso',
+        guide: guide(
+          'The sides carry everything: the hinges, the drawer runners and the shelves. Marking and drilling them flat on the bench is quicker and far more accurate than inside the box.',
+          {
+            markingOut: [
+              `Cut both sides to ${H} × ${D} mm.`,
+              'Lay them next to each other, inside faces up, front edges together, so they mirror each other. Write L, R and FRONT on each.',
+              ...(doorIds.length ? ['Mark the hinge mounting plate positions on the hinge side: 37 mm in from the front edge, level with the hinge cups on the door (about 100 mm in from the top and bottom of the door).'] : []),
+              ...(drawerIds.length ? ['Draw a level line for each runner across both sides, measured up from the bottom end of each side so they match exactly.'] : []),
+              ...(shelves ? ['Mark two rows of shelf-pin holes about 37 mm in from the front and back edges.'] : []),
+            ],
+            how: [
+              ...(shelves ? [`Drill the 5 mm shelf-pin holes about 10 mm deep with a shelf-pin jig and depth stop (the board is only ${t} mm thick).`] : []),
+              ...(doorIds.length ? ['Drill pilot holes for the hinge mounting plates with a hinge plate jig, or mark them now and fit the plates later.'] : []),
+              ...(drawerIds.length ? ['Pilot-drill the runner screw holes on your lines, or wait and fit the runners in step with the drawers.'] : []),
+            ],
+            checks: ['Hold the two sides inside face to inside face: every mark and hole should line up.'],
+            safety: [SAFETY.drill],
+            mistakes: [
+              'Marking both sides the same way round, so the holes end up on the outside of one. Lay them out as a mirrored pair.',
+              'Measuring runner lines from the top on one side and the bottom on the other: the drawer will run crooked.',
+            ],
+          },
+        ),
       },
       {
         title: 'Fix the bottom', adds: ['kb-bottom', ...bottomFix], joints: ['j-bottom-l', 'j-bottom-r'],
@@ -378,6 +403,19 @@ export class KitchenBaseUnit implements Template {
           ? `The bottom runs the full depth because a sink unit has no back panel. ${joinHow[join]}`
           : `Keep the bottom flush with the front edges of the sides; it stops ${bk}mm short at the back for the back panel. ${joinHow[join]}`,
         camera: 'iso',
+        guide: guide(
+          'The bottom ties the sides together and carries the legs, so it takes the weight of everything in the cupboard.',
+          { markingOut: [`Cut the bottom to ${innerW} × ${bottomDepth} mm. The inside width is ${W} − 2 × ${t} = ${innerW} mm.`] },
+          cg,
+          {
+            how: [sink
+              ? 'Set the bottom level with the bottom ends of the sides, running the full depth (a sink unit has no back).'
+              : `Set the bottom level with the bottom ends of the sides and flush at the front. It stops ${bk} mm short at the back to leave room for the back panel.`],
+            checks: [CHECK.squareCorner],
+            safety: [SAFETY.glue],
+            mistakes: ['Pushing the bottom to the back instead of keeping it flush at the front.'],
+          },
+        ),
       },
       {
         title: 'Fix the top rails', adds: ['kb-rail-front', 'kb-rail-back', ...railFix], joints: ['j-rail-front-l', 'j-rail-front-r', 'j-rail-back-l', 'j-rail-back-r'],
@@ -387,6 +425,22 @@ export class KitchenBaseUnit implements Template {
           ? 'The rear rail stands on edge at the back to keep the carcass square without a back panel. Check the diagonals before the glue grabs.'
           : 'Rails instead of a full top: the worktop covers them and is screwed up through the front rail. Check the diagonals before the glue grabs.',
         camera: 'iso',
+        guide: guide(
+          'A base unit has two rails instead of a full top because the worktop covers it. The rails hold the tops of the sides apart and give you something to screw the worktop to.',
+          { markingOut: [`Cut the two rails to ${innerW} × ${rw} mm.`] },
+          cg,
+          {
+            how: [
+              'Fix the front rail flat, flush with the tops and front edges of the sides.',
+              sink
+                ? 'Fix the back rail on edge at the back. With no back panel, this rail is what keeps the box square.'
+                : `Fix the back rail flat at the back, ${bk} mm in from the back edge so the back panel can fit behind it.`,
+            ],
+            checks: [CHECK.diagonals('the front of the carcass'), `Measure the inside width at the top and bottom: both ${innerW} mm.`],
+            safety: [SAFETY.glue],
+            mistakes: ['Leaving the diagonal check until the glue has set.'],
+          },
+        ),
       },
     ];
     if (!sink) {
@@ -396,6 +450,23 @@ export class KitchenBaseUnit implements Template {
         tools: ['Drill/driver', '4×16mm screws'],
         tip: 'The back squares the carcass. Fix one corner, check the diagonals, then screw the rest at 150mm centres.',
         camera: 'back',
+        guide: guide(
+          'Without a back the box can lean sideways (rack). Fixing the back while it is square locks it square.',
+          {
+            markingOut: [
+              `Cut the back to ${H} × ${innerW} mm, using a factory corner of the sheet for one corner.`,
+              'Pencil a line on the back over the middle of the bottom and back rail so the screws hit them.',
+            ],
+            how: [
+              'Lay the carcass on its front and drop the back in between the sides.',
+              'Pilot-drill and drive one 4 × 16 mm screw at a corner, check the diagonals, push the box square, then screw the opposite corner.',
+              'Fix the rest about 150 mm apart.',
+            ],
+            checks: [CHECK.diagonals('the back')],
+            safety: [SAFETY.drill],
+            mistakes: ['Screwing all round before checking square.'],
+          },
+        ),
       });
     }
     steps.push({
@@ -404,6 +475,22 @@ export class KitchenBaseUnit implements Template {
       tools: ['Drill/driver', '4×16mm screws'],
       tip: `Lay the carcass on its back and screw ${legIds.length} legs under the bottom, the front ones ${Math.round(legZ[0] - z0)}mm back so the plinth clips on in front of them.`,
       camera: 'iso',
+      guide: guide(
+        'Adjustable legs let you level the unit on an uneven floor, and the plinth clips onto the front ones.',
+        {
+          markingOut: [
+            `Mark the leg positions on the underside: about 30 mm in from each side, the front legs ${Math.round(legZ[0] - z0)} mm back from the front edge, the back legs about 60 mm in from the back${legIds.length > 4 ? ', plus a middle pair on a wide unit' : ''}.`,
+          ],
+          how: [
+            'Lay the carcass on its back (or upside down on a blanket).',
+            `Screw each of the ${legIds.length} leg base plates on with four 4 × 16 mm screws, then push or screw the legs into their plates.`,
+            `Wind every leg to the same height, ${L} mm, before standing the unit up.`,
+          ],
+          checks: ['Stand the unit up: it should not rock on a flat floor.'],
+          safety: [SAFETY.heavy],
+          mistakes: ['Front legs set too far forward: the plinth then cannot sit back under the doors. Keep to the setback.'],
+        },
+      ),
     });
     if (shelfIds.length) {
       steps.push({
@@ -412,10 +499,20 @@ export class KitchenBaseUnit implements Template {
         tools: ['Shelf pins'],
         tip: 'Shelves stop 20mm short of the front so they clear the hinge arms.',
         camera: 'front',
+        guide: guide(
+          'Shelves sit on pins so you can move them. They stop short of the front so the hinge arms can swing past them.',
+          {
+            markingOut: [`Cut ${shelfIds.length > 1 ? 'each shelf' : 'the shelf'} to ${innerW - shelfClearance} × ${shelfDepth} mm: ${shelfClearance} mm narrower than the inside so it lifts out, and 20 mm short of the front.`],
+            how: ['Push four shelf pins into matching holes on both sides, tilt the shelf in and lower it on.'],
+            checks: [CHECK.level, 'Open the door fully: the hinge arm should not touch the shelf.'],
+            mistakes: ['Cutting the shelf to the full depth, so the doors hit it as they open.'],
+          },
+        ),
       });
     }
     if (drawerIds.length) {
       const first = part(drawerIds[0].box[0]);
+      const dg = carcassJoinGuide(join, dt, dt);
       steps.push({
         title: drawerIds.length > 1 ? 'Make the drawer boxes' : 'Make the drawer box',
         adds: drawerIds.flatMap((d) => [...d.box, ...d.fix]), joints: drawerIds.flatMap((d) => d.joints),
@@ -423,6 +520,29 @@ export class KitchenBaseUnit implements Template {
         tools: [...joinTools[join], 'Pin nailer'],
         tip: `Boxes are ${runner}mm deep to suit ${runner}mm runners. Glue and pin the bottom on square: it holds the box true.`,
         camera: 'iso',
+        guide: guide(
+          `A drawer box is a small open-topped box. It has to be exactly the right width: ${rc} mm narrower than the opening on each side, which is the space the runner needs. Too wide and it will not go in; too narrow and the runners will not engage.`,
+          {
+            markingOut: [
+              `The box is ${boxW} mm wide overall: the inside width (${innerW} mm) less ${rc} mm each side for the runners.`,
+              `Cut the box sides ${runner} mm long (the runner length) and the box front and back ${boxW - 2 * dt} mm long, to fit between the sides.`,
+              `Cut the bottom to ${boxW} × ${runner} mm.`,
+            ],
+          },
+          dg,
+          {
+            how: [
+              'Join the front and back between the sides to make an open frame.',
+              'Spread glue on the bottom edges and lay the bottom on. Push the box until its corners line up with the bottom\'s square edges, then pin the bottom every 100 mm.',
+            ],
+            checks: [CHECK.diagonals('each box'), `Each box should measure exactly ${boxW} mm across the outside.`],
+            safety: [SAFETY.nailer, SAFETY.glue],
+            mistakes: [
+              'Building the box a millimetre or two wide: it will not fit between the runners. Measure before the glue sets.',
+              'Pinning the bottom on before the box is square, which locks it out of square.',
+            ],
+          },
+        ),
       });
       steps.push({
         title: 'Fit the runners and drawer fronts', adds: drawerIds.flatMap((d) => [...d.runners, d.front]), joints: drawerIds.flatMap((d) => [`j-${d.front.replace(/-face$/, '')}-runners`, `j-${d.front}`]),
@@ -430,15 +550,60 @@ export class KitchenBaseUnit implements Template {
         tools: ['Drill/driver', 'Runner jig', 'Double-sided tape', `${g}mm spacers`],
         tip: `Fix the runners flush with the front of the carcass. Stick each front on with tape, ${g}mm gaps between fronts, then screw it from inside the box.`,
         camera: 'front',
+        guide: guide(
+          'Runners make the drawers slide. The fronts are fitted last, on the drawers, so you can line them up exactly with the gaps you want.',
+          {
+            markingOut: [`Cut the drawer fronts ${W - g} mm wide (the unit width less a ${g} mm gap, half each side).`],
+            how: [
+              `Most runners split into two parts. Unclip them: the outer part screws to the carcass side, the inner part to the drawer box.`,
+              'Screw the outer parts to the carcass sides on your runner lines, set back so their front ends are flush with the front edge of the carcass.',
+              'Screw the inner parts to the drawer box sides, level with the bottom edge (or as the runner instructions say).',
+              'Slide each box in and check it runs smoothly.',
+              `Put double-sided tape on the box front, set the drawer front in place with ${g} mm spacers between fronts, and press it on.`,
+              'Open the drawer and screw the front on from inside the box with four 25 mm screws.',
+            ],
+            checks: [
+              'Every drawer should slide all the way in and out without catching, and stay shut.',
+              `Gaps between fronts should be an even ${g} mm, and the fronts flush with each other.`,
+            ],
+            safety: [SAFETY.drill],
+            mistakes: [
+              'Runners fitted at slightly different heights on each side: the drawer twists and sticks. Use the same reference edge for both.',
+              'Screws too long through the drawer front. 25 mm screws into an 18 mm front and 15 mm box is the limit.',
+            ],
+          },
+        ),
       });
     }
     if (doorIds.length) {
+      const doorW = Math.round(part(doorIds[0]).size.width);
       steps.push({
         title: doorIds.length > 1 ? 'Hang the doors' : 'Hang the door', adds: [...doorIds, ...hingeIds], joints: doorJ,
         dimensions: [{ from: [g / 2, doorBand!.y, 0], to: [g / 2, doorBand!.y + doorBand!.h, 0], label: `${doorBand!.h} × ${doorW} door` }],
         tools: ['35mm Forstner bit', 'Hinge jig', 'Screwdriver'],
         tip: 'Bore the cups 3–5mm from the door edge, clip the hinges onto the mounting plates, then adjust for an even gap.',
         camera: 'front',
+        guide: guide(
+          'Full-overlay doors cover the front of the carcass. Concealed hinges adjust three ways, so you can even up the gaps after the doors are on.',
+          {
+            markingOut: [
+              `${doorIds.length > 1 ? 'Each door is' : 'The door is'} ${doorBand!.h} × ${doorW} mm.`,
+              'On the back of each door, mark the hinge cup centres about 100 mm from the top and bottom, 22.5 mm in from the hinge edge (so the cup edge is 3 to 5 mm from the door edge).',
+            ],
+            how: [
+              'Bore the 35 mm cup holes 13 mm deep with a Forstner bit in a hinge jig or drill stand.',
+              'Press the hinges into the cups square to the edge and screw them in.',
+              'Screw the mounting plates to the carcass sides at the positions you marked in step 1.',
+              'Clip each hinge onto its plate and adjust: the front screw moves the door sideways, the rear screw in and out, and the plate slots up and down.',
+            ],
+            checks: [`Gaps should be even, with the door edge ${g / 2} mm in from the side of the unit. Open and close: nothing should rub.`],
+            safety: [SAFETY.drill],
+            mistakes: [
+              'Boring the cup too deep and breaking through the door face. Set 13 mm and test on scrap first.',
+              'Hinges on the wrong edge of the door. Mark the hinge edge first.',
+            ],
+          },
+        ),
       });
     }
     steps.push({
@@ -447,6 +612,24 @@ export class KitchenBaseUnit implements Template {
       tools: ['Spirit level', 'Drill/driver', ...(plinth ? ['Plinth clips'] : [])],
       tip: `Level the unit on its legs, screw neighbouring units together through the sides and fix the ${sink ? 'rear rail' : 'back rail'} to the wall.${plinth ? ` Clip the plinth to the front legs, ${ps}mm back from the face of the doors.` : ''}`,
       camera: 'iso',
+      guide: guide(
+        'A kitchen run only looks right if every unit is level and in line, so the worktop sits flat on all of them.',
+        {
+          how: [
+            'Find the highest point of the floor along the run and start the units from there.',
+            'Set the unit in place and wind the legs up or down until it is level across the front, across the sides, and front to back.',
+            `Clamp neighbouring units together, fronts flush, and screw through the sides (where the hinge plates will hide the heads).`,
+            `Fix the ${sink ? 'rear rail' : 'back rail'} to the wall with plugs and screws, packing behind it if the wall is not straight.`,
+            ...(plinth ? [`Clip the plinth clips onto the front legs and push the plinth on, ${ps} mm back from the face of the doors.`] : []),
+          ],
+          checks: [CHECK.level, `The top of the carcass should be ${top} mm from the floor.`],
+          safety: [SAFETY.electric, SAFETY.heavy],
+          mistakes: [
+            'Starting from the low point of the floor: the units then sit too low at the high point and you cannot wind the legs down any further.',
+            'Pulling a unit to an uneven wall when screwing it. Pack behind the rail instead.',
+          ],
+        },
+      ),
     });
 
     return {
@@ -454,7 +637,11 @@ export class KitchenBaseUnit implements Template {
       overall: { width: W, height: top, depth: back },
       parts,
       joints,
-      steps: steps.map((s, i) => ({ n: i + 1, ...s })),
+      steps: finishSteps(this.id, steps),
+      beforeYouStart: beforeYouStart([
+        'Check where pipes, sockets and cables are before you plan the run, and leave the sink unit back open for them.',
+        'Buy hinges, runners and legs before you cut anything, and read their instructions: the sizes in this plan suit 35 mm hinges and 12.7 mm ball-bearing runners.',
+      ]),
     };
   }
 }
