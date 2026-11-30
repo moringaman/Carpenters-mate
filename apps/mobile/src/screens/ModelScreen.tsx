@@ -8,6 +8,7 @@ import type { AssemblyModel, CameraPreset, Feature, PartInstance, Vec3 } from "@
 
 import { AssemblyViewer, ViewerHandle, colorFor, explodeOffset } from "../components/model/AssemblyViewer";
 import { Slider } from "../components/model/Slider";
+import { BeforeYouStart, StepGuideDetail, useDetailLevel } from "../components/model/StepGuide";
 import { SizeFields } from "../components/SizeFields";
 import { useTheme } from "../theme";
 import { Gradient, Heading, HatchedProgress, IconButton, PillTabs } from "../components/ui";
@@ -92,6 +93,7 @@ export default function ModelScreen({ route }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<PanelTab>("parts");
   const [stepIdx, setStepIdx] = useState(0);
+  const [level, setLevel] = useDetailLevel();
   const [preset, setPreset] = useState<CameraPreset>("iso");
   const [zoom, setZoom] = useState(100);
   /** Part the camera is framed on ("Zoom to part"); followed as the model explodes. */
@@ -314,6 +316,40 @@ export default function ModelScreen({ route }: Props) {
     </>
   );
 
+  const beginner = level === "beginner" && !!step?.guide;
+  const stepParts = step && step.adds.length > 0 && (
+    <Section title="Parts added">
+      {step.adds.length > 12 && (
+        <Text style={styles.li}>• {summarise(step.adds.map((id) => model.parts.find((x) => x.id === id)!.specName ?? model.parts.find((x) => x.id === id)!.name))}</Text>
+      )}
+      {step.adds.length <= 12 && step.adds.map((id) => {
+        const p = model.parts.find((x) => x.id === id)!;
+        return <Text key={id} style={styles.li}>• {p.name}  <Text style={{ color: colors.textSecondary }}>{dims(p.size)}</Text></Text>;
+      })}
+    </Section>
+  );
+  const stepJoints = step && step.joints.length > 0 && (
+    <Section title="Joints">
+      {step.joints.length > 8 && (
+        <Text style={styles.li}>• {summarise(step.joints.map((jid) => model.joints.find((x) => x.id === jid)!.type.replace("-", " ")))}</Text>
+      )}
+      {step.joints.length <= 8 && step.joints.map((jid) => {
+        const j = model.joints.find((x) => x.id === jid)!;
+        const names = j.parts.map((pid) => model.parts.find((p) => p.id === pid)?.name ?? pid);
+        return <Text key={jid} style={styles.li}>• {j.type.replace("-", " ")}: {names.join(" → ")}</Text>;
+      })}
+    </Section>
+  );
+  const stepDims = step && step.dimensions.length > 0 && (
+    <Section title={beginner ? "Sizes to check" : "Check"}>
+      {step.dimensions.map((d, i) => <Text key={i} style={styles.li}>• {d.label} mm</Text>)}
+    </Section>
+  );
+  const stepTools = step && (
+    <Section title={beginner ? "You will need" : "Tools"}>
+      <Text style={styles.li}>{step.tools.join(" · ")}</Text>
+    </Section>
+  );
   const stepsTab = step && (
     <>
       <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
@@ -327,41 +363,30 @@ export default function ModelScreen({ route }: Props) {
         <View style={{ width: spacing.sm }} />
         <NavButton label="Next ›" primary disabled={stepIdx === steps.length - 1} onPress={() => setStepIdx(stepIdx + 1)} />
       </View>
-      {step.adds.length > 0 && (
-        <Section title="Parts added">
-          {step.adds.length > 12 && (
-            <Text style={styles.li}>• {summarise(step.adds.map((id) => model.parts.find((x) => x.id === id)!.specName ?? model.parts.find((x) => x.id === id)!.name))}</Text>
+      <PillTabs
+        size="sm"
+        tabs={[{ id: "beginner", label: "Step by step" }, { id: "expert", label: "Summary" }] as { id: "beginner" | "expert"; label: string }[]}
+        value={level}
+        onChange={setLevel}
+      />
+      {beginner && stepIdx === 0 && !!model.beforeYouStart?.length && <BeforeYouStart items={model.beforeYouStart} />}
+      {beginner ? (
+        <>
+          <StepGuideDetail step={step} top={<>{stepTools}{stepParts}</>} dimensions={stepDims} />
+          {stepJoints}
+        </>
+      ) : (
+        <>
+          {stepParts}
+          {stepJoints}
+          {stepDims}
+          {stepTools}
+          {step.tip && (
+            <View style={{ backgroundColor: colors.peach[100], padding: spacing.md, borderRadius: radii.lg, marginTop: spacing.sm, borderWidth: 1, borderColor: colors.peach[200] }}>
+              <Text style={{ color: colors.text, lineHeight: 20 }}><Text style={{ fontWeight: "800", color: colors.primary[700] }}>Tip  </Text>{step.tip}</Text>
+            </View>
           )}
-          {step.adds.length <= 12 && step.adds.map((id) => {
-            const p = model.parts.find((x) => x.id === id)!;
-            return <Text key={id} style={styles.li}>• {p.name}  <Text style={{ color: colors.textSecondary }}>{dims(p.size)}</Text></Text>;
-          })}
-        </Section>
-      )}
-      {step.joints.length > 0 && (
-        <Section title="Joints">
-          {step.joints.length > 8 && (
-            <Text style={styles.li}>• {summarise(step.joints.map((jid) => model.joints.find((x) => x.id === jid)!.type.replace("-", " ")))}</Text>
-          )}
-          {step.joints.length <= 8 && step.joints.map((jid) => {
-            const j = model.joints.find((x) => x.id === jid)!;
-            const names = j.parts.map((pid) => model.parts.find((p) => p.id === pid)?.name ?? pid);
-            return <Text key={jid} style={styles.li}>• {j.type.replace("-", " ")}: {names.join(" → ")}</Text>;
-          })}
-        </Section>
-      )}
-      {step.dimensions.length > 0 && (
-        <Section title="Check">
-          {step.dimensions.map((d, i) => <Text key={i} style={styles.li}>• {d.label} mm</Text>)}
-        </Section>
-      )}
-      <Section title="Tools">
-        <Text style={styles.li}>{step.tools.join(" · ")}</Text>
-      </Section>
-      {step.tip && (
-        <View style={{ backgroundColor: colors.peach[100], padding: spacing.md, borderRadius: radii.lg, marginTop: spacing.sm, borderWidth: 1, borderColor: colors.peach[200] }}>
-          <Text style={{ color: colors.text, lineHeight: 20 }}><Text style={{ fontWeight: "800", color: colors.primary[700] }}>Tip  </Text>{step.tip}</Text>
-        </View>
+        </>
       )}
     </>
   );

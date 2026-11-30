@@ -133,6 +133,31 @@ export interface Dimension {
 
 export type CameraPreset = "front" | "back" | "top" | "iso" | "detail";
 
+/**
+ * The beginner's version of a step: what to do in plain words and why, so
+ * someone who has not made one before can follow it. The short `tip` stays
+ * as the expert summary.
+ */
+export interface StepGuide {
+  /** Why this step matters, in a sentence or two. */
+  why: string;
+  /** What to do, in order. */
+  how: string[];
+  /** How to mark the cuts or positions before cutting or drilling. */
+  markingOut?: string[];
+  /** How to check the work is square, flat and fits before moving on. */
+  checks?: string[];
+  safety?: string[];
+  /** Mistakes people often make here, and how to avoid them. */
+  mistakes?: string[];
+}
+
+/** A trade word used in a step, with its meaning in plain English. */
+export interface GlossaryTerm {
+  term: string;
+  meaning: string;
+}
+
 export interface BuildStep {
   n: number;
   title: string;
@@ -146,6 +171,10 @@ export interface BuildStep {
   camera: CameraPreset;
   /** World point (mm) the camera looks at, e.g. a joint for a "detail" close-up. Defaults to the model centre. */
   focus?: Vec3;
+  /** Plain-language detail for beginners. */
+  guide?: StepGuide;
+  /** Trade words the step uses, explained. */
+  terms?: GlossaryTerm[];
 }
 
 export interface AssemblyModel {
@@ -154,4 +183,6 @@ export interface AssemblyModel {
   parts: PartInstance[];
   joints: Joint[];
   steps: BuildStep[];
+  /** Things to know and do before step 1 (shown in beginner mode). */
+  beforeYouStart?: string[];
 }

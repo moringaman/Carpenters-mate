@@ -11,6 +11,7 @@ import {
   Vec3,
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
+import { beforeYouStart, carcassJoinGuide, CHECK, finishSteps, frameJoinGuide, guide, SAFETY } from '../guidance';
 import { buttJoin, dowelSize, joinCorner, joinSelect, joinWording, pickJoin, pocketScrewLength, throughScrewSize } from '../joinery';
 import type { JoinMethod } from '@carpenters-mate/shared-types';
 
@@ -217,9 +218,13 @@ export class Cabinet implements Template {
       screw: 'Screw through the sides into the panel edges; pilot-drill so the board edges do not split.',
     };
     const fw = joinWording(frameJoin, { tenonLength: tl, T: t, postDepth: sw, railWidth: rw });
-    const steps: BuildStep[] = [
+    const cg = carcassJoinGuide(carcassJoin, tb, t);
+    const fg = frameJoinGuide(frameJoin, { T: t, postDepth: sw, railWidth: rw, tenonLength: tl, frame: 'face frame' });
+    const doorW = doorIds.length ? part(doorIds[0]).size.width : 0;
+    const hingeCount = doorH > 900 ? 3 : 2;
+    const steps: Omit<BuildStep, 'n'>[] = [
       {
-        n: 1, title: 'Prepare the sides', adds: ['cab-side-l', 'cab-side-r'], joints: [],
+        title: 'Prepare the sides', adds: ['cab-side-l', 'cab-side-r'], joints: [],
         dimensions: [
           { from: [0, k, z0], to: [0, H, z0], label: `${carcassH} side height` },
           { from: [0, k, z0], to: [0, k, back], label: `${D} side depth` },
@@ -227,30 +232,104 @@ export class Cabinet implements Template {
         tools: ['Tape measure', 'Square', 'Shelf-pin jig', '5mm drill bit'],
         tip: 'Drill the shelf-pin holes now while the sides are flat on the bench. Mark them as a mirrored pair.',
         camera: 'iso',
+        guide: guide(
+          'The sides set the height and depth of the whole cabinet. The shelf-pin holes are much easier to drill now, while the sides lie flat, than once the box is built.',
+          {
+            markingOut: [
+              `Cut both sides to ${carcassH} × ${D} mm. The sides stop ${k} mm short of the floor: the face frame covers that gap (the kick).`,
+              'Lay the two sides next to each other, inside faces up and front edges together, so they mirror each other. Write L, R and FRONT on each in pencil.',
+              `Mark two rows of shelf-pin holes on each side, about 37 mm in from the front edge and the same from the back edge (which is ${bk} mm in front of the back of the side, where the back panel goes).`,
+            ],
+            how: [
+              'Clamp the shelf-pin jig to the side with its fence on the front edge and its end against the bottom of the side.',
+              `Drill 5 mm holes about 10 mm deep, starting about 100 mm above the bottom panel and stopping about 100 mm below the top. Use a depth stop: the side is only ${t} mm thick.`,
+              'Move the jig to the back row and drill it the same way, then repeat on the other side, always measuring from the bottom end and front edge.',
+            ],
+            checks: [
+              'Each side should measure the same along both edges, and its diagonals should match.',
+              'Hold the two sides together, inside faces touching: the rows of holes should line up exactly.',
+            ],
+            safety: [SAFETY.drill],
+            mistakes: [
+              'Drilling both sides the same way round, so on one of them the holes end up on the outside. Lay them out as a mirrored pair first.',
+              'Drilling right through the side. Set the depth stop and test it on an offcut.',
+              'Starting the jig from the top on one side and the bottom on the other: the shelves will not sit level.',
+            ],
+          },
+        ),
       },
       {
-        n: 2, title: 'Fix the bottom', adds: ['cab-bottom', ...carcassFix.bottom], joints: ['j-bottom-l', 'j-bottom-r'],
+        title: 'Fix the bottom', adds: ['cab-bottom', ...carcassFix.bottom], joints: ['j-bottom-l', 'j-bottom-r'],
         dimensions: [{ from: [t, k, z0], to: [W - t, k, z0], label: `${innerW} inside width` }],
         tools: carcassTools[carcassJoin],
         tip: `Keep the bottom flush with the front edges of the sides; it stops ${bk}mm short at the back for the back panel. ${carcassHow[carcassJoin]}`,
         camera: 'iso',
+        guide: guide(
+          'The bottom joins the two sides and sets the inside width. Everything else is measured from it, so take care to get it square.',
+          { markingOut: [`Cut the bottom to ${innerW} × ${tbDepth} mm. The inside width is the overall width less both sides: ${W} − 2 × ${t} = ${innerW} mm.`] },
+          cg,
+          {
+            how: [`Set the bottom level with the bottom ends of the sides and flush with their front edges. It is ${bk} mm shorter than the sides at the back, which leaves a space for the back panel.`],
+            checks: [CHECK.squareCorner, 'Run a finger along the front: the bottom should be flush with both sides.'],
+            safety: [SAFETY.drill, SAFETY.glue],
+            mistakes: ['Pushing the bottom to the back. The gap belongs at the back; the front edges must be flush.'],
+          },
+        ),
       },
       {
-        n: 3, title: 'Fix the top', adds: ['cab-top', ...carcassFix.top], joints: ['j-top-l', 'j-top-r'],
+        title: 'Fix the top', adds: ['cab-top', ...carcassFix.top], joints: ['j-top-l', 'j-top-r'],
         dimensions: [{ from: [0, H, z0], to: [W, H, z0], label: `${W} overall width` }],
         tools: carcassTools[carcassJoin],
         tip: 'Measure both diagonals before the glue grabs; they should match to within 1mm.',
         camera: 'iso',
+        guide: guide(
+          'With the top on, the four panels become a rigid box. This is the moment to get it square, because once the glue sets it stays whatever shape it is in.',
+          { markingOut: [`Cut the top to the same size as the bottom: ${innerW} × ${tbDepth} mm.`] },
+          cg,
+          {
+            how: [
+              'Fit the top flush with the top ends and front edges of the sides, the same way as the bottom.',
+              'Stand the box on its front edges on a flat floor while you check it and while the glue sets.',
+            ],
+            checks: [
+              CHECK.diagonals('the front of the box'),
+              `Measure the inside width at the top, middle and bottom. All three should be ${innerW} mm; if the middle is less, the cramps are too tight and are bowing the sides.`,
+            ],
+            safety: [SAFETY.glue],
+            mistakes: ['Leaving the diagonal check until the glue has set. Check straight away while you can still push the box square.'],
+          },
+        ),
       },
       {
-        n: 4, title: 'Fit the back panel', adds: ['cab-back'], joints: ['j-back-top', 'j-back-bottom'],
+        title: 'Fit the back panel', adds: ['cab-back'], joints: ['j-back-top', 'j-back-bottom'],
         dimensions: [{ from: [t, k, back], to: [t, H, back], label: `${carcassH} back height` }],
         tools: ['Drill/driver', '4×16mm screws'],
         tip: 'The back squares the carcass. Fix one corner, check the diagonals, then screw the rest.',
         camera: 'back',
+        guide: guide(
+          'Without a back, a box can lean sideways like a parallelogram (racking). A back fixed while the box is square locks it square for good.',
+          {
+            markingOut: [
+              `Cut the back to ${carcassH} × ${innerW} mm. Use a factory corner of the sheet for one corner: it is usually truly square.`,
+              'On the outside of the back, pencil a line over the middle of the top and bottom edges so your screws hit them.',
+            ],
+            how: [
+              'Lay the cabinet on its front. Drop the back in between the sides, resting on the back edges of the top and bottom.',
+              'Drill a 2.5 mm pilot hole and drive one 4 × 16 mm screw at one corner.',
+              'Check the diagonals. Push the box until they match, then screw the opposite corner.',
+              'Fix the rest of the screws about 150 mm apart along the top and bottom.',
+            ],
+            checks: [CHECK.diagonals('the back')],
+            safety: [SAFETY.drill],
+            mistakes: [
+              'Screwing all the way round before checking square, which locks the box out of square.',
+              'Screws that miss the edge of the top or bottom and burst out inside. Follow your pencil lines.',
+            ],
+          },
+        ),
       },
       {
-        n: 5, title: 'Build the face frame', adds: ['cab-stile-l', 'cab-stile-r', 'cab-rail-top', 'cab-rail-bottom', ...frameFix],
+        title: 'Build the face frame', adds: ['cab-stile-l', 'cab-stile-r', 'cab-rail-top', 'cab-rail-bottom', ...frameFix],
         joints: ['j-ff-top-l', 'j-ff-top-r', 'j-ff-bot-l', 'j-ff-bot-r'],
         dimensions: [
           { from: [sw, openingBottom, 0], to: [W - sw, openingBottom, 0], label: `${railLen} opening width${frameMT ? ` (rails ${railLen + 2 * tl} with tenons)` : ''}` },
@@ -259,32 +338,97 @@ export class Cabinet implements Template {
         tools: [...new Set([...fw.cutTools, ...fw.assembleTools])],
         tip: frameJoin === 'pocket-screw' ? 'Drill the pocket holes on the back face of the rails so they are hidden.' : `${fw.cutTip} ${fw.assembleTip}`,
         camera: 'front',
+        guide: guide(
+          'The face frame covers the raw plywood edges, stiffens the front and gives the doors a frame to sit in. It is built flat on the bench as a separate frame.',
+          {
+            markingOut: [
+              `Cut the two stiles to the full height, ${H} mm, and ${sw} mm wide.`,
+              `Cut the rails to ${railLen} mm${frameMT ? ` between the shoulders, plus a ${tl} mm tenon on each end (${railLen + 2 * tl} mm overall)` : ''}. The top rail is ${rw} mm wide; the bottom rail is ${rw + k} mm wide because it also covers the kick.`,
+            ],
+          },
+          fg.cut,
+          fg.assemble,
+          { checks: [`The opening should measure ${railLen} × ${H - rw - openingBottom} mm.`] },
+        ),
       },
       {
-        n: 6, title: 'Attach the face frame', adds: [], joints: ['j-ff-side-l', 'j-ff-side-r'],
+        title: 'Attach the face frame', adds: [], joints: ['j-ff-side-l', 'j-ff-side-r'],
         dimensions: [{ from: [0, 0, 0], to: [0, 0, back], label: `${D + t} overall depth` }],
         tools: ['Wood glue', 'Pin nailer', 'Clamps'],
         tip: 'Line the stiles up flush with the outside faces of the sides.',
         camera: 'iso',
+        guide: guide(
+          'Glued to the box, the frame and carcass act as one, so the front cannot bow or rack. The frame runs to the floor, which is why the sides stop short.',
+          {
+            how: [
+              'Lay the cabinet on its back. Spread a thin line of glue along the front edges of both sides.',
+              `Set the face frame on top with the outside edges of the stiles flush with the outside faces of the sides. The stiles are ${sw} mm wide, so they overhang the inside by ${sw - t} mm.`,
+              'Clamp at the top and bottom, check both sides are still flush, then pin through the stiles into the side edges about every 200 mm.',
+              'Leave the clamps on until the glue has set.',
+            ],
+            checks: [
+              'Run your fingers down each outside corner: the frame and side should be flush. If the frame is a little proud, plane or sand it flush once the glue is dry.',
+              'The bottom rail should sit flat on the floor with the sides clear of it.',
+            ],
+            safety: [SAFETY.nailer],
+            mistakes: ['Lining the frame up flush on one side so it overhangs on the other. Centre it and check both sides before you pin.'],
+          },
+        ),
       },
     ];
-    let n = 7;
     if (shelfIds.length) {
       steps.push({
-        n: n++, title: 'Fit the shelves', adds: shelfIds, joints: shelfIds.map((id) => `j-${id}`),
+        title: 'Fit the shelves', adds: shelfIds, joints: shelfIds.map((id) => `j-${id}`),
         dimensions: [{ from: [t, innerBottom, z0], to: [W - t, innerBottom, z0], label: `${shelfLen} shelf length` }],
         tools: ['Shelf pins'],
         tip: `Shelves are ${shelfClearance}mm shorter than the inside width so they drop in easily.`,
         camera: 'front',
+        guide: guide(
+          'Shelves resting on pins can be moved later to suit what you store.',
+          {
+            markingOut: [`Cut ${shelfIds.length === 1 ? 'the shelf' : `the ${shelfIds.length} shelves`} to ${shelfLen} × ${tbDepth} mm: ${shelfClearance} mm shorter than the inside width so ${shelfIds.length === 1 ? 'it lifts' : 'they lift'} in and out.`],
+            how: [
+              'Push four shelf pins into the same row of holes front and back, on both sides.',
+              'Tilt the shelf in, level it and lower it onto the pins.',
+            ],
+            checks: [CHECK.level],
+            mistakes: [
+              'Cutting the shelves to the exact inside width: they jam. Keep the clearance.',
+              'Using a different row of holes on one side. Count the holes from the bottom on both sides.',
+            ],
+          },
+        ),
       });
     }
     if (doorIds.length) {
       steps.push({
-        n: n++, title: 'Hang the doors', adds: doorIds, joints: doorIds.map((id) => `j-${id}`),
+        title: 'Hang the doors', adds: doorIds, joints: doorIds.map((id) => `j-${id}`),
         dimensions: [{ from: [sw + g, openingBottom + g, 0], to: [sw + g, openingBottom + g + doorH, 0], label: `${doorH} door height` }],
         tools: ['35mm Forstner bit', 'Hinge jig', 'Screwdriver'],
         tip: `Shim with ${g}mm spacers all round, then adjust the hinges for an even gap.`,
         camera: 'front',
+        guide: guide(
+          'The doors sit inside the frame opening with an even gap all round. Concealed hinges adjust in three directions, so you can fine-tune the gaps after hanging.',
+          {
+            markingOut: [
+              `Cut ${doorIds.length > 1 ? 'each door' : 'the door'} to ${doorH} × ${Math.round(doorW)} mm. That leaves a ${g} mm gap all round${doorIds.length > 1 ? ' and between the pair' : ''}.`,
+              `Mark which edge of each door is the hinge edge. On the back of the door, mark ${hingeCount} hinge cup centres about 100 mm from the top and bottom${hingeCount > 2 ? ' and one in the middle' : ''}, and the distance in from the edge that your hinge instructions give (often 21.5 to 22.5 mm).`,
+            ],
+            how: [
+              'Bore each 35 mm cup hole 13 mm deep with a Forstner bit in a hinge jig or drill stand.',
+              'Press the hinges into the cups square to the edge and screw them in.',
+              `Stand the door in the opening on ${g} mm spacers, open it, and mark and screw the mounting plates to the inside of the stile.`,
+              'Clip the hinges onto the plates and adjust: the front screw moves the door sideways, the rear screw moves it in and out.',
+            ],
+            checks: [`The gap should be an even ${g} mm all round, and the door face flush with the frame.`, 'Open and close each door: nothing should rub.'],
+            safety: [SAFETY.drill],
+            mistakes: [
+              'Boring the cup too deep and through the face of the door. Set the depth to 13 mm and test on an offcut.',
+              'Boring the cups on the wrong edge. Mark the hinge edge before you drill.',
+              'Using full-overlay hinges: inset doors need inset (or face-frame) hinges and plates.',
+            ],
+          },
+        ),
       });
     }
 
@@ -293,7 +437,11 @@ export class Cabinet implements Template {
       overall: { width: W, height: H, depth: D + t },
       parts,
       joints,
-      steps,
+      steps: finishSteps(this.id, steps),
+      beforeYouStart: beforeYouStart([
+        'Sheet edges chip when sawn. Put masking tape over the cut line and score it with a knife first, and cut with the good face down on a circular saw.',
+        'If you have no table saw or track saw, most timber merchants will cut sheets to size for you. Take the Cut list tab with you.',
+      ]),
     };
   }
 }

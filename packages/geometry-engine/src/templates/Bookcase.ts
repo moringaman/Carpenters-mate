@@ -11,6 +11,7 @@ import {
   Vec3,
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
+import { beforeYouStart, carcassJoinGuide, CHECK, finishSteps, frameJoinGuide, guide, SAFETY } from '../guidance';
 import { buttJoin, dowelSize, joinCorner, joinSelect, joinWording, pickJoin, pocketScrewLength, throughScrewSize } from '../joinery';
 import type { ButtMethod } from '../joinery';
 import type { JoinMethod } from '@carpenters-mate/shared-types';
@@ -278,6 +279,8 @@ export class Bookcase implements Template {
       screw: 'Screw through the sides into the panel edges; pilot-drill so the edges do not split.',
     };
     const fw = joinWording(frameJoin, { tenonLength: tl, T: t, postDepth: sw, railWidth: rw });
+    const cg = carcassJoinGuide(carcassJoin, tb, t);
+    const fg = frameJoinGuide(frameJoin, { T: t, postDepth: sw, railWidth: rw, tenonLength: tl, frame: 'face frame' });
     const steps: Omit<BuildStep, 'n'>[] = [];
     if (P > 0) {
       steps.push({
@@ -286,6 +289,22 @@ export class Bookcase implements Template {
         tools: ['Drill/driver', '50 mm screws', 'Spirit level', 'Packers'],
         tip: 'Set the platform in place and pack it level first: the whole bookcase takes its level from here.',
         camera: 'iso',
+        guide: guide(
+          'The platform is a simple open box the bookcase stands on. Floors are rarely level, and a tall bookcase that leans looks wrong and can tip, so you level this first and everything above follows.',
+          {
+            markingOut: [
+              `Cut the front and back to ${W} × ${P} mm and the two sides to ${D - 2 * t} × ${P} mm. The sides fit between the front and back.`,
+            ],
+            how: [
+              'Stand the four pieces on edge on a flat surface, sides between the front and back.',
+              'Drill and countersink two holes through the front and back into the end of each side, then pilot into the sides and screw together with 50 mm screws.',
+              'Set the platform where the bookcase will stand, tight to the wall. Lay a level across it both ways and slide packers under the low corners until it is level.',
+            ],
+            checks: [CHECK.diagonals('the platform'), CHECK.level],
+            safety: [SAFETY.drill],
+            mistakes: ['Levelling the bookcase later instead: packers under a tall, loaded bookcase are hard to get right and show.'],
+          },
+        ),
       });
     }
     steps.push(
@@ -295,6 +314,28 @@ export class Bookcase implements Template {
         tools: ['Tape measure', 'Square', 'Shelf-pin jig', '5 mm drill bit'],
         tip: 'Drill the shelf-pin holes while the sides are flat on the bench, and mark them as a mirrored pair.',
         camera: 'iso',
+        guide: guide(
+          'The sides set the height and depth of the bookcase. Shelf-pin holes are far easier to drill now, while the sides are flat, than inside the finished box.',
+          {
+            markingOut: [
+              `Cut both sides to ${H - P} × ${D} mm${P > 0 ? `; they stand on the ${P} mm platform` : ''}.`,
+              'Lay them next to each other, inside faces up and front edges together, so they mirror each other. Write L, R and FRONT on each.',
+              ...(fixedIndex >= 0 ? [`Mark where the fixed middle shelf goes, ${shelfY(fixedIndex) - P} mm up from the bottom of each side, and leave that area free of pin holes.`] : []),
+              `Mark two rows of shelf-pin holes about 37 mm in from the front and back edges (the back edge is where the ${bk} mm back panel sits).`,
+            ],
+            how: [
+              'Clamp the shelf-pin jig with its fence on the front edge and its end against the bottom of the side.',
+              `Drill 5 mm holes about 10 mm deep with a depth stop: the side is only ${t} mm thick.`,
+              'Drill the back row, then the other side, always working from the bottom end and front edge.',
+            ],
+            checks: ['Hold the sides together, inside faces touching: the holes should line up exactly.'],
+            safety: [SAFETY.drill],
+            mistakes: [
+              'Drilling both sides the same way round, so one has its holes on the outside. Lay them out as a mirrored pair first.',
+              'Drilling right through. Test the depth stop on an offcut.',
+            ],
+          },
+        ),
       },
       {
         title: 'Fix the bottom', adds: ['case-bottom', ...carcassFix.bottom], joints: carcassJ.bottom,
@@ -302,6 +343,20 @@ export class Bookcase implements Template {
         tools: carcassTools[carcassJoin],
         tip: `Keep the bottom flush with the front edges of the sides; it stops ${bk} mm short at the back for the back panel. ${carcassHow[carcassJoin]}`,
         camera: 'iso',
+        guide: guide(
+          'The bottom joins the two sides and sets the inside width, which every shelf is cut to.',
+          { markingOut: [`Cut the bottom to ${innerW} × ${tbDepth} mm: the width less both sides (${W} − 2 × ${t}).`] },
+          cg,
+          {
+            how: [
+              `Set the bottom level with the bottom ends of the sides and flush with their front edges. It is ${bk} mm shorter than the sides at the back to leave room for the back panel.`,
+              ...(P > 0 ? ['Stand the carcass on the platform and screw down through the bottom into the platform front and back.'] : []),
+            ],
+            checks: [CHECK.squareCorner],
+            safety: [SAFETY.glue],
+            mistakes: ['Pushing the bottom to the back. The gap belongs at the back; the front must be flush.'],
+          },
+        ),
       },
       {
         title: fixedIndex >= 0 ? 'Fix the top and the middle shelf' : 'Fix the top', adds: ['case-top', ...carcassFix.top, ...(fixedIndex >= 0 ? ['shelf-fixed', ...carcassFix.shelf] : [])],
@@ -310,6 +365,20 @@ export class Bookcase implements Template {
         tools: carcassTools[carcassJoin],
         tip: `${fixedIndex >= 0 ? 'The fixed shelf ties the sides together halfway up so they cannot bow. ' : ''}Measure both diagonals before the glue grabs; they should match to within 1 mm.`,
         camera: 'iso',
+        guide: guide(
+          `With the top on, the carcass becomes a rigid box.${fixedIndex >= 0 ? ' On a tall bookcase the fixed middle shelf stops the sides bowing out under the weight of books.' : ''} Get it square now: once the glue sets, it stays that shape.`,
+          { markingOut: [`Cut the top to ${innerW} × ${tbDepth} mm, the same as the bottom${fixedIndex >= 0 ? `, and the fixed shelf to ${innerW} mm long` : ''}.`] },
+          cg,
+          {
+            how: ['Fit the top flush with the top ends and front edges of the sides, the same way as the bottom.'],
+            checks: [
+              CHECK.diagonals('the front of the carcass'),
+              `Measure the inside width at the top, middle and bottom. All should be ${innerW} mm; if the middle is less, the cramps are bowing the sides.`,
+            ],
+            safety: [SAFETY.heavy],
+            mistakes: ['Leaving the diagonal check until the glue has set.'],
+          },
+        ),
       },
       {
         title: 'Fit the back panel', adds: ['case-back'], joints: backJ,
@@ -317,6 +386,23 @@ export class Bookcase implements Template {
         tools: ['Drill/driver', '4 × 16 mm screws'],
         tip: 'The back squares the carcass. Fix one corner, check the diagonals, then screw the rest.',
         camera: 'back',
+        guide: guide(
+          'Without a back, a tall box can lean sideways (rack). The back, fixed while the box is square, locks it square.',
+          {
+            markingOut: [
+              `Cut the back to ${H - P} × ${innerW} mm, using a factory corner of the sheet for one corner.`,
+              'Pencil a line on the outside of the back over the middle of the top and bottom edges (and the fixed shelf) so the screws hit them.',
+            ],
+            how: [
+              'Lay the carcass on its front. Drop the back in between the sides against the back edges of the top and bottom.',
+              'Pilot-drill and drive one 4 × 16 mm screw at a corner, check the diagonals, push the box square, then screw the opposite corner.',
+              'Fix the rest about 150 mm apart.',
+            ],
+            checks: [CHECK.diagonals('the back')],
+            safety: [SAFETY.heavy],
+            mistakes: ['Screwing all round before checking square.'],
+          },
+        ),
       },
       {
         title: 'Build the face frame', adds: ['face-stile-l', 'face-stile-r', 'face-rail-top', 'face-rail-bottom', ...frameFix], joints: frameJ,
@@ -327,6 +413,17 @@ export class Bookcase implements Template {
         tools: [...new Set([...fw.cutTools, ...fw.assembleTools])],
         tip: frameJoin === 'pocket-screw' ? 'Drill the pocket holes on the back face of the rails so they are hidden.' : `${fw.cutTip} ${fw.assembleTip}`,
         camera: 'front',
+        guide: guide(
+          'The face frame hides the plywood edges and makes the front look like solid furniture. It is built flat on the bench as a separate frame.',
+          {
+            markingOut: [
+              `Cut the two stiles to the full height, ${H} mm (floor to top), ${sw} mm wide.`,
+              `Cut the rails to ${railLen} mm${frameMT ? ` between the shoulders, plus a ${tl} mm tenon each end (${railLen + 2 * tl} mm overall)` : ''}. The top rail is ${rw} mm wide; the bottom rail is ${bottomRailW} mm wide so it covers ${P > 0 ? 'the platform and ' : ''}the bottom.`,
+            ],
+          },
+          fg.cut,
+          fg.assemble,
+        ),
       },
       {
         title: 'Attach the face frame', adds: [], joints: attachJ,
@@ -334,6 +431,19 @@ export class Bookcase implements Template {
         tools: ['Wood glue', 'Pin nailer', 'Clamps'],
         tip: 'Line the stiles up flush with the outside faces of the sides; the bottom rail runs down to the floor in front of the platform.',
         camera: 'iso',
+        guide: guide(
+          'Glued on, the frame and carcass act as one, so the front cannot bow.',
+          {
+            how: [
+              'Lay the carcass on its back (get help: it is big). Spread a thin line of glue along the front edges of the sides.',
+              `Set the frame on with the outside edges of the stiles flush with the outside faces of the sides; the ${sw} mm stiles overhang the inside by ${sw - t} mm.`,
+              'Clamp, check both sides are flush, then pin through the stiles about every 200 mm and leave the clamps on until the glue sets.',
+            ],
+            checks: ['Run your fingers down each outside corner: frame and side should be flush. Plane or sand off any small step once dry.'],
+            safety: [SAFETY.nailer, SAFETY.heavy],
+            mistakes: ['Lining up one side and letting the other overhang. Centre the frame and check both sides before pinning.'],
+          },
+        ),
       },
     );
     if (adjustable.length || lipIds.length) {
@@ -343,6 +453,28 @@ export class Bookcase implements Template {
         tools: [...(lipIds.length ? ['Wood glue', 'Pin nailer', 'Block plane'] : []), ...(adjustable.length ? ['Shelf pins'] : [])],
         tip: `${lipIds.length ? `Glue the ${lip} mm lipping to each shelf front and plane it flush. ` : ''}${adjustable.length ? `Adjustable shelves are ${shelfClearance} mm shorter than the inside width so they drop in easily.` : ''}`.trim(),
         camera: 'front',
+        guide: guide(
+          `${lipIds.length ? 'A solid-wood lipping hides the plywood edge and stiffens the shelf so it sags less under books. ' : ''}${adjustable.length ? 'Adjustable shelves sit on pins so you can move them later.' : ''}`.trim(),
+          {
+            markingOut: [
+              ...(adjustable.length ? [`Cut the adjustable shelves to ${adjLen} × ${shelfDepth} mm: ${shelfClearance} mm shorter than the inside width so they lift in and out.`] : []),
+              ...(lipIds.length ? [`Cut a ${sh} × ${lip} mm lipping for each shelf, a few millimetres over length.`] : []),
+            ],
+            how: [
+              ...(lipIds.length ? [
+                'Glue the lipping to the front edge of each shelf and pin it every 200 mm, or tape it tight with masking tape while it dries.',
+                'Once dry, trim the ends flush with a fine saw and plane or sand the lipping flush with the shelf faces.',
+              ] : []),
+              ...(adjustable.length ? ['Push four shelf pins into the same row of holes on both sides, tilt each shelf in and lower it onto the pins.'] : []),
+            ],
+            checks: [CHECK.level, ...(lipIds.length ? ['Run your fingers over the lipping: no step between it and the shelf.'] : [])],
+            safety: lipIds.length ? [SAFETY.nailer] : [],
+            mistakes: [
+              ...(adjustable.length ? ['Cutting shelves to the exact inside width: they jam. Keep the clearance.'] : []),
+              ...(lipIds.length ? ['Planing the lipping before the glue is dry: it can move. Wait overnight.'] : []),
+            ],
+          },
+        ),
       });
     }
     if (trimIds.length) {
@@ -352,6 +484,28 @@ export class Bookcase implements Template {
         tools: ['Mitre saw', 'Pin nailer', 'Wood glue', 'Scribing block'],
         tip: skH > 0 ? 'Match the skirting to the room. The front board runs past the sides to cover the ends of the returns; scribe the returns to the wall.' : 'Pin the facia along the top rail, flush with the top.',
         camera: 'iso',
+        guide: guide(
+          'Trim makes the bookcase look built in. Skirting matching the room hides any gap at the floor, and the facia finishes the top edge.',
+          {
+            markingOut: [
+              ...(skH > 0 ? [
+                `Cut the front skirting to ${W + 2 * sk} mm so it runs past both sides and covers the ends of the side pieces (the returns).`,
+                `Cut each return a little over ${z0 + D - F} mm long, then hold it in place and scribe the back end to the wall: run a pencil on a small block along the wall so the line copies its bumps.`,
+              ] : []),
+              ...(ft > 0 ? [`Cut the top facia to ${W} mm, ${faciaWidth} mm wide.`] : []),
+            ],
+            how: [
+              ...(skH > 0 ? [
+                'Plane or saw each return to its scribed line so it fits tight to the wall.',
+                'Glue and pin the front skirting to the bottom rail, then the returns to the sides.',
+              ] : []),
+              ...(ft > 0 ? ['Glue and pin the facia along the top rail, its top edge flush with the top of the bookcase.'] : []),
+            ],
+            checks: ['Trim should sit tight with no gaps at the floor, wall or corners.'],
+            safety: [SAFETY.nailer, SAFETY.saw],
+            mistakes: ['Cutting the returns to the exact measurement: walls are rarely straight. Cut long and scribe.'],
+          },
+        ),
       });
     }
 
@@ -360,7 +514,11 @@ export class Bookcase implements Template {
       overall: { width: W + 2 * x0, height: H, depth: z0 + D },
       parts,
       joints,
-      steps: steps.map((s, i) => ({ n: i + 1, ...s })),
+      steps: finishSteps(this.id, steps),
+      beforeYouStart: beforeYouStart([
+        'Sheet edges chip when sawn. Put masking tape over the cut line and score it with a knife first.',
+        'A tall bookcase can tip. Once it is in place, fix it to the wall through the back or top rail with a wall plug and screw.',
+      ]),
     };
   }
 }

@@ -15,3 +15,5 @@ export { JOIN_LABELS, buttJoin, dowelSize, featureAt, fixingCount, joinCorner, j
 export type { ButtCorner, ButtMethod, TenonSize } from './joinery';
 export { BACK_BEDDING, DEFAULT_GLAZING, GLAZING, MIN_BACK_UPSTAND, SASH_STOCK, glassOnlyThickness, glazingDescription, glazingSelect, glazingSpec, isSealedUnit, minSashThickness, sealedRebateWidth, unitThickness } from './glazing';
 export type { GlazingSpec } from './glazing';
+export { CHECK, GLOSSARY, SAFETY, beforeYouStart, carcassJoinGuide, finishSteps, frameJoinGuide, guide, termsIn } from './guidance';
+export type { JoinGuideOpts } from './guidance';

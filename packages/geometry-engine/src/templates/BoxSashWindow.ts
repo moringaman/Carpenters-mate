@@ -5,6 +5,7 @@ import {
   BuildResult,
   BuildStep,
   Feature,
+  StepGuide,
   Joint,
   PartCategory,
   PartInstance,
@@ -14,6 +15,7 @@ import {
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
 import { buttJoin, joinSelect, joinWording, pickJoin } from '../joinery';
+import { beforeYouStart, CHECK, finishSteps, frameJoinGuide, guide, SAFETY } from '../guidance';
 import type { JoinMethod } from '@carpenters-mate/shared-types';
 import {
   BACK_BEDDING, glassOnlyThickness, glazingDescription, glazingSelect, glazingSpec, isSealedUnit,
@@ -584,6 +586,39 @@ export class BoxSashWindow implements Template {
       : `Order the units with spacer bars matching ${pat.label}, then bond the ${barW}mm astragal bars to both faces in line with them. `;
     const tsCorner: Vec3 = [sx0 + sw / 2, Ht - rw / 2, zTop + T / 2];
     const words = joinWording(join, { tenonLength: tl, T, postDepth: sw, railWidth: rw });
+    const fg = frameJoinGuide(join, { T, postDepth: sw, railWidth: rw, tenonLength: tl, frame: 'sash' });
+    const horn = d.hornLength;
+    const r0 = (n: number) => Math.round(n);
+    const barGuide: Partial<StepGuide> = {
+      markingOut: [`Glazing bars are ${barW} mm wide. Mark their centre lines on the rails and stiles from the storey rod so every pane opening is the same size.`],
+      how: [
+        'Fit the vertical bars first: they run the full height between the rails, with a short stub tenon into each rail.',
+        'Cut the horizontal bars into short lengths that fit between the verticals, also with stub tenons.',
+        'Where bars cross, cut the moulding on the inside back at 45° (or scribe it) so the mouldings meet neatly.',
+        'Dry fit the bars inside the frame before the glue-up, then glue them in at the same time as the frame.',
+      ],
+      mistakes: ['Bars that are not straight make the panes look uneven. Sight along each bar before gluing.'],
+    };
+    const glazeHow: string[] = !sealed
+      ? [
+        `Measure each opening from rebate to rebate and have the glass cut ${clearance} mm smaller each way, so there is room for putty all round.`,
+        'Prime the rebates (bare wood soaks the oil out of putty and it cracks).',
+        'Knead the putty until soft, then press a 3 mm bed of it all round the rebate (the back putty).',
+        'Press the glass in by its edges, never the middle, until the putty squeezes out to about 2 mm behind it.',
+        'Push glazing sprigs into the rebate about every 200 mm to hold the glass.',
+        'Press more putty into the rebate in front of the glass and draw a putty knife along it at an angle, to make a neat bevel that stops just short of the sight line.',
+        'Trim off the back putty that squeezed out inside. Leave the putty two to three weeks to skin before painting, and paint 2 mm onto the glass to seal it.',
+      ]
+      : [
+        `Measure each opening rebate to rebate and order ${nPanes > 2 ? 'the units' : 'two units'} (${glassSpec}) ${clearance} mm smaller each way.`,
+        'Seal or prime the rebates and let them dry.',
+        'Put two setting blocks in the bottom rebate, about a quarter of the way in from each corner, so the unit never sits on the timber.',
+        `Run glazing tape, or a ${BACK_BEDDING} mm bead of low-modulus glazing sealant, round the back of the rebate.`,
+        'Lift the unit in, sit it on the blocks, and press it back against the tape by its edges.',
+        beaded
+          ? `Cut the ${rd} × ${g.frontCover} mm glazing beads with mitred corners and pin them every 150 mm, angling the pins away from the glass. Do not glue the beads, so the unit can be replaced one day.`
+          : 'Front-putty with a putty made for sealed units (ordinary linseed putty attacks the edge seal), shaped with a putty knife as for single glass.',
+      ];
     const steps: Omit<BuildStep, 'n'>[] = [
       {
         title: 'Mark out the sash stiles', adds: ['ts-stile-l', 'ts-stile-r', 'bs-stile-l', 'bs-stile-r'], joints: [],
@@ -591,6 +626,27 @@ export class BoxSashWindow implements Template {
         tools: ['Marking gauge', 'Square', ...(isMT ? ['Mortise gauge'] : []), 'Storey rod'],
         tip: `${thickened ? `Sashes are ${T}mm thick (not ${enteredT}mm) to take ${unitT}mm units. ` : ''}${d.hornLength > 0 ? `Leave the top sash stiles ${d.hornLength}mm long at the bottom for the horns. ` : ''}Mark all four stiles together from one rod so the ${isMT ? 'mortises' : 'joints'} line up.`,
         camera: 'iso',
+        guide: guide(
+          'The two sashes slide past each other and their meeting rails must line up exactly when the window is shut. Marking all four stiles together from one storey rod is how you make sure of that.',
+          {
+            markingOut: [
+              `Plane the four stiles straight and square to ${sw} × ${T} mm${thickened ? ` (thicker than the ${enteredT} mm you entered, to take ${unitT} mm sealed units)` : ''}.`,
+              `Make a storey rod: a straight batten a little longer than ${r0(hs + horn)} mm. Mark on it the sash height (${r0(hs)} mm), the top rail (${rw} mm), the meeting rail (${mrW} mm) and the bottom rail (${rw} mm).`,
+              horn > 0
+                ? `Cut the top sash stiles ${r0(hs + horn)} mm long: the extra ${horn} mm below the meeting rail makes the horns. Leave the bottom sash stiles about 25 mm long at each end, to stop the ends splitting while you cut the joints.`
+                : 'Leave all four stiles about 25 mm long at each end, to stop the ends splitting while you cut the joints. Trim them off after the glue-up.',
+              'Mark the face side and face edge of each stile. On a sash the face side is the outside, and the face edge faces the glass.',
+              'Clamp all four together, face edges up and bottoms level, and square the rail positions across from the rod.',
+            ],
+            how: ['Number the stiles (top sash left and right, bottom sash left and right) and mark which end is the top.'],
+            checks: ['Lay the rod against each stile in turn: every mark should line up.'],
+            safety: [],
+            mistakes: [
+              'Measuring each stile separately with a tape: the meeting rails will not line up when the window is shut.',
+              'Forgetting to allow for the horns on the top sash, so the stiles are too short.',
+            ],
+          },
+        ),
       },
       {
         title: isMT ? 'Cut the mortises and rails' : words.cutTitle, adds: ['ts-rail-top', 'ts-rail-meet', 'bs-rail-meet', 'bs-rail-bot'], joints: [],
@@ -600,6 +656,24 @@ export class BoxSashWindow implements Template {
           ? `Tenons are a third of the thickness (${Math.round(T / 3)}mm). ${rebateTip}`
           : `${words.cutTip} ${rebateTip}`,
         camera: 'detail', focus: tsCorner,
+        guide: guide(
+          'These joints have to hold the weight of the glass for a century while the sash is pulled up and down. The glazing rebate, the step the glass sits in, is far easier to cut now than after assembly.',
+          {
+            markingOut: [
+              `Cut the rails to ${r0(sashW - 2 * sw)} mm between the shoulders${isMT ? `, plus a ${tl} mm tenon at each end` : ''}. The top and bottom rails are ${rw} mm wide; the meeting rails are wider, ${mrW} mm, so they meet and seal when the window is shut.`,
+              `Gauge the glazing rebate on the back inside edge of every stile and rail: ${rebW} mm in from the back face and ${rd} mm deep.`,
+            ],
+          },
+          fg.cut,
+          {
+            how: [
+              `Cut the rebates with a rebate plane or a router with a rebate cutter, in two or three passes. On the stiles, run the rebate only between the rails${horn > 0 ? ', not into the horns' : ''}.`,
+              `Where a rail meets a stile, the stile's rebate leaves a gap. Cut each rail with long-and-short shoulders: the shoulder on the rebate side is ${rd} mm longer, so it reaches into the stile's rebate and the joint closes on both faces.`,
+            ],
+            safety: [SAFETY.router],
+            mistakes: ['Cutting the rebate on the wrong face. Put all four pieces of each sash together on the bench and mark the rebate side before you cut.'],
+          },
+        ),
       },
       {
         title: 'Assemble the top sash', adds: [...top.fixingIds, ...(divided ? top.barIds : [])], joints: [...ids(tsJ), ...(divided ? ids(top.barJ) : [])],
@@ -607,6 +681,12 @@ export class BoxSashWindow implements Template {
         tools: words.assembleTools,
         tip: `${words.assembleTip}${divided && top.barIds.length ? ` ${barTip}` : ''}`,
         camera: 'detail', focus: tsCorner,
+        guide: guide(
+          'A square, flat sash slides freely. One that is out of square or twisted sticks in the frame and lets in draughts, so take your time over this glue-up.',
+          ...(divided && top.barIds.length ? [barGuide] : []),
+          fg.assemble,
+          { checks: [`The finished sash should be ${r0(sashW)} × ${r0(hs)} mm.`] },
+        ),
       },
       {
         title: 'Assemble the bottom sash', adds: [...bot.fixingIds, ...(divided ? bot.barIds : [])], joints: [...ids(bsJ), ...(divided ? ids(bot.barJ) : [])],
@@ -614,6 +694,15 @@ export class BoxSashWindow implements Template {
         tools: words.assembleTools,
         ...(divided && bot.barIds.length ? { tip: barTip } : {}),
         camera: 'front',
+        guide: guide(
+          'The bottom sash is made exactly like the top one, but without horns. Its meeting rail sits at the top.',
+          ...(divided && bot.barIds.length ? [barGuide] : []),
+          fg.assemble,
+          {
+            how: [horn > 0 ? 'Once the glue is dry, saw the waste off the ends of the stiles flush with the rails. Shape the top sash horns now too, with a saw and spokeshave.' : 'Once the glue is dry, saw the waste off the ends of all the stiles flush with the rails.'],
+            checks: ['Hold the two sashes together, meeting rail to meeting rail: they should be the same width and line up.'],
+          },
+        ),
       },
       {
         title: 'Glaze the sashes', adds: [...top.paneIds, ...bot.paneIds, ...top.beadIds, ...bot.beadIds, ...(divided ? [] : [...top.barIds, ...bot.barIds])],
@@ -626,6 +715,31 @@ export class BoxSashWindow implements Template {
           ? `Glass is cut ${clearance}mm under the rebate size. Bed it in back putty, sprig it, then front-putty.`
           : `Order ${nPanes > 2 ? 'the' : 'two'} units (${glassSpec}), ${clearance}mm under the rebate size. Seat each unit on setting blocks with ${BACK_BEDDING}mm of back bedding, then ${beaded ? `pin the ${rd} × ${g.frontCover}mm glazing beads (mitred at the corners)` : 'front-putty with a putty that is safe on the edge seal (not plain linseed)'}.`),
         camera: 'front',
+        guide: guide(
+          sealed
+            ? 'A sealed unit is two or three panes with a sealed gap between them. It must sit on blocks, cushioned all round, and never be in contact with anything that attacks its edge seal, or it will mist up inside.'
+            : 'Glass is bedded in putty so it is cushioned and weathertight. Done well, putty lasts decades.',
+          {
+            how: [
+              ...(hasBars && divided ? [`Each opening between the bars takes its own ${sealed ? 'slim unit' : 'pane'}: ${nPanes} in all. Measure each one separately.`] : []),
+              ...glazeHow,
+              ...(hasBars && !divided ? [
+                `Order the units with internal spacer bars to the ${pat.label} pattern, so a bar shows inside the gap behind every astragal bar.`,
+                `Cut the ${barW} mm astragal bars to fit, and bond them to the outside and inside faces of the glass with the double-sided glazing tape made for them, exactly in line with the spacer bars inside the unit.`,
+              ] : []),
+            ],
+            checks: [
+              'Look at each pane from outside and inside: the putty or beads should be neat and the same width all round, and no bedding should be visible.',
+              ...(hasBars && !divided ? ['From an angle, the astragal bars should hide the spacer bars inside the unit.'] : []),
+            ],
+            safety: [SAFETY.glass],
+            mistakes: [
+              'Pressing the glass in the middle: it cracks. Press at the edges.',
+              'Cutting the glass to the exact rebate size: it will not go in, or it cracks as the timber moves.',
+              ...(sealed ? ['Using ordinary linseed putty against a sealed unit: it softens the edge seal and the unit mists up within a few years.'] : ['Painting the putty before it has skinned: the paint wrinkles.']),
+            ],
+          },
+        ),
       },
       {
         title: 'Make the pulley stiles', adds: ['ps-l', 'ps-r', 'pocket-l', 'pocket-r'], joints: ids(pocketJ),
@@ -633,6 +747,29 @@ export class BoxSashWindow implements Template {
         tools: ['Router', 'Fine saw', 'Chisel'],
         tip: 'Groove for the parting bead, then cut the pocket piece out with a fine saw so it drops back in.',
         camera: 'iso',
+        guide: guide(
+          'The pulley stiles are the inside faces of the box that the sashes slide against. They hold the pulleys and parting bead, and the pocket piece is a removable panel so you can reach the weights inside, now and whenever a cord breaks.',
+          {
+            markingOut: [
+              `Cut the two pulley stiles ${r0(psLen)} mm long, ${D} mm wide and ${ps} mm thick. They are a mirrored pair: mark L and R and the outside edge of each.`,
+              `Gauge the parting bead groove ${r0(zPb - zb)} mm in from the outside edge: ${pbT} mm wide and ${pbGroove} mm deep. It separates the two sash tracks.`,
+              `Mark the pocket on the inside half (behind the groove), ${r0(pocketLen)} mm long, starting 150 mm above the bottom.`,
+            ],
+            how: [
+              `Rout the groove in two passes, running the router fence against the outside edge on both stiles.`,
+              'Drill a small hole just inside each corner of the pocket so a fine saw can start.',
+              'Saw the top and bottom ends of the pocket at a slight bevel (sloping down towards the inside of the box), so the piece sits back in its hole and cannot fall through.',
+              'Saw or split the long sides along the grain, and lift the pocket piece out.',
+              'Put it back and fix it with two 25 mm screws, so it can come out again.',
+            ],
+            checks: ['The pocket piece should sit flush and not rock. The parting bead groove should be the same distance from the outside edge on both stiles.'],
+            safety: [SAFETY.router, SAFETY.saw],
+            mistakes: [
+              'Making two identical stiles instead of a mirrored pair: one ends up with its groove and pocket facing the wrong way.',
+              'Cutting the pocket ends square: the piece falls into the box.',
+            ],
+          },
+        ),
       },
       {
         title: 'Fit the pulleys', adds: ['pulley-tl', 'pulley-bl', 'pulley-tr', 'pulley-br'], joints: ids(pulleyJ),
@@ -640,6 +777,24 @@ export class BoxSashWindow implements Template {
         tools: ['Mortise chisel', 'Drill', 'Brass screws'],
         tip: 'Line each pulley up with the middle of its sash track.',
         camera: 'detail', focus: [x0, pulleyY + pulleyH / 2, zb + D / 2],
+        guide: guide(
+          'Each sash hangs on two cords that run over these pulleys to the weights. A pulley in line with the middle of its sash keeps the cord running straight and the sash sliding evenly.',
+          {
+            markingOut: [
+              `Mark two pulley positions near the top of each pulley stile, ${Ht - pulleyY} mm below the head line.`,
+              `Centre one on the outer (top sash) track, ${r0(trackTop - zb)} mm in from the outside edge, and one on the inner (bottom sash) track, ${r0(trackBot - zb)} mm in.`,
+              `Draw round the pulley case (about ${pulleyH} × ${pulleyW} mm), and round its face plate.`,
+            ],
+            how: [
+              `Drill out most of the case mortise with a ${pulleyW - 2} mm bit, then chop it square with a chisel, ${pulleyDepth} mm deep.`,
+              'Chop a shallow recess for the face plate so it sits flush.',
+              'Push the pulley in and fix it with two brass screws.',
+            ],
+            checks: ['The face plate should be flush with the stile, and the wheel should spin freely.'],
+            safety: [SAFETY.chisel, SAFETY.drill],
+            mistakes: ['Pulleys set proud of the stile: the sash catches on them. Recess the face plate flush.'],
+          },
+        ),
       },
       {
         title: 'Frame up: cill and head', adds: ['cill', 'head'], joints: ids(frameJ),
@@ -647,6 +802,24 @@ export class BoxSashWindow implements Template {
         tools: ['Sash cramps', 'Square', 'Wedges'],
         tip: `The cill is weathered ${d.cillSlope}° on the nose so water runs off.`,
         camera: 'iso',
+        guide: guide(
+          'The cill and head join the two pulley stiles into the window frame. The cill is the bottom and slopes outward so rain runs away instead of into the wall.',
+          {
+            markingOut: [
+              `Mark the cill to ${W} mm long and the head to ${W - 2 * bl} mm.`,
+              `Mark a ${d.cillSlope}° slope (weathering) across the top of the cill nose, the part that projects ${zf} mm in front of the frame.`,
+              'Mark where each pulley stile meets the cill and head, and a 6 mm deep housing (a shallow trench) the width and thickness of the pulley stile at each.',
+            ],
+            how: [
+              'Saw or plane the weathering on the cill, and run a drip groove underneath the nose (a small groove that makes water drip off instead of running back to the wall).',
+              'Cut the housings with a saw and chisel or a router.',
+              'Glue the pulley stile ends into the housings, cramp the frame, and fix through the cill and head into the stile ends with wedges or screws.',
+            ],
+            checks: [CHECK.diagonals('the frame'), `Overall size: ${W} × ${H} mm.`, 'The pulley stiles should be parallel: measure the opening width at the top, middle and bottom.'],
+            safety: [SAFETY.saw, SAFETY.heavy],
+            mistakes: ['Cutting the cill slope the wrong way, towards the room. It should fall to the outside.'],
+          },
+        ),
       },
       {
         title: 'Fit the linings', adds: ['ol-l', 'ol-r', 'ol-head', 'il-l', 'il-r', 'il-head', 'bl-l', 'bl-r'], joints: ids(liningJ),
@@ -654,6 +827,20 @@ export class BoxSashWindow implements Template {
         tools: ['Pin nailer', 'Glue', 'Block plane'],
         tip: `Keep the outer linings ${d.liningLip}mm proud of the pulley stiles: that lip stops the top sash.`,
         camera: 'iso',
+        guide: guide(
+          'The linings make the hollow box that the weights hang in. The outer linings stand a little proud of the pulley stiles to form a stop that the top sash closes against.',
+          {
+            how: [
+              `Glue and pin the outer linings to the outside edges of the pulley stiles and head, standing ${d.liningLip} mm proud of the inside face.`,
+              'Glue and pin the inner linings to the inside edges, flush with the pulley stile faces.',
+              'Pin the back linings across the back edges of the inner and outer linings to close each box.',
+              'Pins about every 150 mm. Wipe off any squeeze-out inside the box.',
+            ],
+            checks: [`Box depth from the outer to the inner lining: ${depth - zf} mm. The ${d.liningLip} mm lip should be even all the way up both sides.`],
+            safety: [SAFETY.nailer],
+            mistakes: ['Pins that go through into the weight box and catch the cords. Keep them angled into the solid edge.'],
+          },
+        ),
       },
       {
         title: 'Parting slips and parting beads', adds: ['slip-l', 'slip-r', 'pb-l', 'pb-r', 'pb-head'], joints: [...ids(slipJ), ...ids(pbJ)],
@@ -661,6 +848,19 @@ export class BoxSashWindow implements Template {
         tools: ['Mallet', 'Pins'],
         tip: 'Leave the parting beads loose for now; they come out to fit the top sash.',
         camera: 'top',
+        guide: guide(
+          'The parting slip hangs inside each box and keeps the two weights apart so they do not clash. The parting beads stand out of their grooves and keep the two sashes apart.',
+          {
+            how: [
+              'Cut a slot in the head above the middle of each weight box, push the parting slip down through it, and wedge or pin it at the top so it hangs between where the two weights will run.',
+              `Cut the parting beads ${pbW} × ${pbT} mm and press them into their grooves: ${pbGroove} mm sits in the groove. Cut the head bead to fit between the side beads.`,
+              'Do not glue or pin them yet. They come out to fit the top sash.',
+            ],
+            checks: ['Each parting bead should press in by hand and stay put.'],
+            safety: [],
+            mistakes: ['Fixing the parting beads now: you cannot get the top sash in.'],
+          },
+        ),
       },
       {
         title: 'Hang the top sash', adds: ['wt-top-l', 'wt-top-r'], joints: ids(topCordJ),
@@ -668,6 +868,29 @@ export class BoxSashWindow implements Template {
         tools: ['Sash cord', 'Mouse (weighted string)', 'Clout nails'],
         tip: 'With the top sash fully up, cut the cord so the weights hang just clear of the cill.',
         camera: 'front',
+        guide: guide(
+          `Each sash is balanced by two weights, each half its weight (about ${(topKg / 2).toFixed(1)} kg for the top sash). Balanced, the sash stays wherever you leave it.`,
+          {
+            markingOut: ['If the sash stiles do not already have one, rout a groove about 8 mm wide down the outside edge of each stile, from the top to about two thirds of the way down, for the cord to lie in.'],
+            how: [
+              'Weigh the glazed top sash on bathroom scales and get two weights that together match it. The app\'s figure is an estimate.',
+              'Take out the parting beads and open the pocket pieces.',
+              'Tie a mouse (a small weight on a string) to the end of the cord, feed it over the outer pulley and let it drop down the box. Fish it out through the pocket and pull the cord through.',
+              'Tie the cord to the weight with a figure-of-eight knot through its eye and put the weight into the outside half of the box (in front of the parting slip). Do both sides.',
+              'Rest the sash on the cill, pull each weight right up to its pulley, then let it down about 50 mm and nail the cord in the stile groove with three or four clout nails in the top 150 mm only. Cut off the spare cord.',
+              'Slide the sash up into its track and check it, then refit the parting beads.',
+            ],
+            checks: [
+              'Raised fully, the sash should close against the head and the weights should hang just clear of the bottom of the box.',
+              'Let go anywhere: the sash should stay put. If it creeps, the weights are wrong.',
+            ],
+            safety: [SAFETY.weights, SAFETY.ladder],
+            mistakes: [
+              'Cord too long: the weights hit the bottom before the sash is fully up, and it drops.',
+              'Nailing the cord right to the top of the stile: it rubs on the pulley. Stop the nails 150 mm down.',
+            ],
+          },
+        ),
       },
       {
         title: 'Hang the bottom sash', adds: ['wt-bot-l', 'wt-bot-r'], joints: ids(botCordJ),
@@ -675,6 +898,22 @@ export class BoxSashWindow implements Template {
         tools: ['Sash cord', 'Clout nails'],
         tip: 'With the bottom sash down, the weights should sit just below the pulleys.',
         camera: 'iso',
+        guide: guide(
+          `The bottom sash hangs the same way on the inner pulleys and its own pair of weights (about ${(botKg / 2).toFixed(1)} kg each).`,
+          {
+            how: [
+              'Feed the cords over the inner pulleys and tie the weights on as before, in the inside half of the box (behind the parting slip).',
+              'Sit the bottom sash on the cill (fully closed), pull each weight up until it is about 50 mm below its pulley, and nail the cords in the stile grooves.',
+              'Screw the pocket pieces back in.',
+            ],
+            checks: [
+              'With the sash closed, the weights should hang just below the pulleys; with it fully open they should be just clear of the bottom.',
+              'Both sashes should slide up and down without sticking and stay where you leave them.',
+            ],
+            safety: [SAFETY.weights],
+            mistakes: ['Putting the bottom sash weights on the wrong side of the parting slip, where they clash with the top sash weights.'],
+          },
+        ),
       },
       {
         title: 'Fit the staff beads', adds: ['sb-l', 'sb-r', 'sb-head'], joints: ids(sbJ),
@@ -682,6 +921,20 @@ export class BoxSashWindow implements Template {
         tools: ['Screwdriver', 'Card (for the gap)'],
         tip: 'Use a piece of card as a spacer so the bottom sash runs freely without rattling.',
         camera: 'front',
+        guide: guide(
+          'The staff beads hold the bottom sash in its track on the room side. They are screwed, not nailed, so you can take them off to get at the sashes.',
+          {
+            markingOut: [`Cut the side beads ${Ht - cT} mm long and the head bead to fit between them, ${sbW} × ${sbT} mm. Mitre or scribe the corners.`],
+            how: [
+              'Hold each bead against the bottom sash with a piece of card between them as a spacer.',
+              'Screw it to the pulley stile about every 300 mm, with the screws in slotted holes or just snug, so you can adjust it.',
+              'Take the card out and slide the sash up and down.',
+            ],
+            checks: ['The sash should slide freely without rattling. If it rattles, move the bead in a little; if it sticks, move it out.'],
+            safety: [],
+            mistakes: ['Fixing the beads tight against the sash with no gap: once painted, the sash sticks.'],
+          },
+        ),
       },
     ];
 
@@ -690,7 +943,12 @@ export class BoxSashWindow implements Template {
       overall: { width: W, height: H, depth },
       parts,
       joints,
-      steps: steps.map((s, i) => ({ n: i + 1, ...s })),
+      steps: finishSteps(this.id, steps),
+      beforeYouStart: beforeYouStart([
+        'A box sash is an advanced project. If you are replacing a window, measure the old one carefully and keep it until the new one is in: it is your best reference.',
+        'Order the glass only after the sashes are made, measured from the actual rebates. Order the weights after weighing each glazed sash.',
+        'Use well-seasoned, straight-grained timber for the sashes. Softwood sashes need to be primed on every face, including the joints, before glazing.',
+      ]),
     };
   }
 }
