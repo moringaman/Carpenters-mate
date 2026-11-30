@@ -4,6 +4,8 @@ export { PricingEngine } from './PricingEngine';
 export { SavoySupplier } from './suppliers/SavoySupplier';
 export { packLengths, packSheets, DEFAULT_PACKING } from './packing';
 export type { LengthOption, LengthPlan, PackingOptions, PlacedRect, Rect, SheetLayout, SheetPlan } from './packing';
+export { partCost } from './partCost';
+export type { PartCost } from './partCost';
 export { estimateCost, matchSection, materialLabel, solidMaterialForSpecies } from './estimate';
 export type { BoardPlan, CostEstimate, CostLine, CostLineStock, EstimateOptions, SheetCutPlan } from './estimate';
 export { buildShoppingList, shoppingListText, nominalSection, parSize, COMMON_STOCK_LENGTHS, COMMON_SHEET, NOMINAL_THICKNESSES, NOMINAL_WIDTHS } from './shopping';

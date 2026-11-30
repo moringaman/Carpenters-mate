@@ -4,7 +4,9 @@ import { RouteProp, useNavigation } from "@react-navigation/native";
 import { BoxSashWindow, Bookcase, Cabinet, KitchenBaseUnit, PanelDoor, PlantationShutter, cutLength, cutListFromModel } from "@carpenters-mate/geometry-engine";
 import { InputError, validateInputs } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
-import type { AssemblyModel, CameraPreset, Feature, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
+import type { AssemblyModel, CameraPreset, CutPart, Feature, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
+import { partCost, solidMaterialForSpecies } from "@carpenters-mate/pricing-engine";
+import type { CostEstimate, PartCost } from "@carpenters-mate/pricing-engine";
 
 import { AssemblyViewer, ViewerHandle, colorFor, explodeOffset } from "../components/model/AssemblyViewer";
 import { Slider } from "../components/model/Slider";
@@ -12,6 +14,10 @@ import { BeforeYouStart, StepGuideDetail, useDetailLevel } from "../components/m
 import { SizeFields } from "../components/SizeFields";
 import { useTheme } from "../theme";
 import { Gradient, Heading, HatchedProgress, IconButton, PillTabs } from "../components/ui";
+import TimberPriceCard, { useMaterials } from "../components/TimberPriceCard";
+import ShoppingListCard from "../components/ShoppingListCard";
+import { usePricing } from "../hooks/usePricing";
+import { formatPrice } from "../utils/timberCalculator";
 
 const TEMPLATES: Template[] = [new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor(), new KitchenBaseUnit()];
 
@@ -26,7 +32,10 @@ export type ModelParams = {
 
 type Props = { route: RouteProp<{ Model: ModelParams | undefined }, "Model"> };
 
-type PanelTab = "parts" | "sizes" | "steps" | "cut";
+type PanelTab = "parts" | "sizes" | "steps" | "cut" | "shop" | "cost";
+
+/** Tabs that list the whole design rather than one part: tapping a part in the model leaves them for Parts. */
+const LIST_TABS: PanelTab[] = ["cut", "shop", "cost"];
 
 /** Below this width the viewport and panel stack vertically (phones, portrait). */
 const WIDE_BREAKPOINT = 768;
@@ -99,6 +108,22 @@ export default function ModelScreen({ route }: Props) {
   /** Part the camera is framed on ("Zoom to part"); followed as the model explodes. */
   const [framedId, setFramedId] = useState<string | null>(null);
 
+  // Pricing follows the live model: the same cut list as the Cut list tab, the
+  // same materials (and the species select) as the Cost and Shopping tabs.
+  const cutList = useMemo<CutPart[]>(() => (model ? cutListFromModel(model) : []), [model]);
+  const species = selects.woodSpecies || "pine";
+  const materials = useMaterials(species);
+  useEffect(() => { materials.setSolid(solidMaterialForSpecies(species)); }, [species]);
+  const pricing = usePricing(cutList, materials.sheet, materials.solid);
+  /** Everything the Result screen needs (glass, weights…) for the "Full plan" button. */
+  const openFullPlan = () => {
+    try {
+      (navigation as any).navigate("Result", template.build(applied, selects));
+    } catch {
+      setTab("sizes");
+    }
+  };
+
   const steps = model?.steps ?? [];
   useEffect(() => { if (stepIdx > 0 && stepIdx >= steps.length) setStepIdx(Math.max(0, steps.length - 1)); }, [steps.length]);
   const inSteps = tab === "steps" && steps.length > 0;
@@ -146,9 +171,12 @@ export default function ModelScreen({ route }: Props) {
   }, [step, stepIdx, model]);
 
   const selected = model?.parts.find((p) => p.id === selectedId) ?? null;
+  const panelScroll = useRef<ScrollView>(null);
   const onSelect = (id: string | null) => {
     setSelectedId(id);
-    if (id && tab === "cut") setTab("parts");
+    // the part's size and price sit at the top of the Parts tab
+    if (id) panelScroll.current?.scrollTo({ y: 0, animated: true });
+    if (id && LIST_TABS.includes(tab)) setTab("parts");
   };
 
   if (!model) {
@@ -224,6 +252,7 @@ export default function ModelScreen({ route }: Props) {
           onChange={(p) => goPreset(p)}
           style={{ backgroundColor: "rgba(255,255,255,0.55)" }}
         />
+        <CostChip estimate={pricing.estimate} loading={pricing.isLoading} active={tab === "cost"} onPress={() => setTab("cost")} />
         </View>
         <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs, marginTop: 8, marginLeft: 6 }}>
           Drag to orbit · pinch or double-tap to zoom · two fingers to pan · tap a part
@@ -266,17 +295,27 @@ export default function ModelScreen({ route }: Props) {
 
   const partsTab = (
     <>
-      {optionsBlock}
-      {selected ? <PartDetail part={selected} model={model} onZoom={zoomTo} framed={framedId} /> : (
-        <Text style={{ color: colors.textSecondary, marginBottom: spacing.md }}>Tap a part in the model or the list to see its size.</Text>
+      {selected ? (
+        <PartDetail
+          part={selected}
+          model={model}
+          onZoom={zoomTo}
+          framed={framedId}
+          price={pricing.estimate ? partCost(pricing.estimate, partPiece(selected)) : undefined}
+          pricingLoading={pricing.isLoading}
+          onOpenCost={() => setTab("cost")}
+        />
+      ) : (
+        <Text style={{ color: colors.textSecondary, marginBottom: spacing.md }}>Tap a part in the model or the list to see its size and price.</Text>
       )}
+      {optionsBlock}
       {groupParts(model.parts).map(([group, parts]) => (
         <View key={group} style={{ marginBottom: spacing.md }}>
           <Text style={styles.groupTitle}>{group.replace("-", " ")}</Text>
           {parts.map((p) => (
             <TouchableOpacity
               key={p.id}
-              onPress={() => setSelectedId(p.id === selectedId ? null : p.id)}
+              onPress={() => onSelect(p.id === selectedId ? null : p.id)}
               style={[styles.row, { backgroundColor: p.id === selectedId ? colors.primary[100] : colors.glass, borderColor: p.id === selectedId ? colors.primary[300] : colors.glassBorder }]}
             >
               <View style={[styles.swatch, { backgroundColor: colorFor(p.material) }]} />
@@ -394,27 +433,55 @@ export default function ModelScreen({ route }: Props) {
   const cut = cutListFromModel(model);
   const cutTab = (
     <>
-      {cut.map((c) => (
-        <View key={c.id} style={[styles.row, { borderColor: colors.glassBorder, backgroundColor: colors.glass }]}>
-          <Text style={{ width: 34, fontWeight: "800", color: colors.accent }}>{c.qty}×</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.text, fontWeight: "600" }}>{c.name}</Text>
-            <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs }}>{c.category}</Text>
+      {cut.map((c) => {
+        const pc = pricing.estimate ? partCost(pricing.estimate, c) : null;
+        return (
+          <View key={c.id} style={[styles.row, { borderColor: colors.glassBorder, backgroundColor: colors.glass }]}>
+            <Text style={{ width: 34, fontWeight: "800", color: colors.accent }}>{c.qty}×</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontWeight: "600" }}>{c.name}</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs }}>{c.category}</Text>
+            </View>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={{ color: colors.text, fontVariant: ["tabular-nums"] }}>{dims(c)}</Text>
+              {pc && <Text style={{ color: colors.primary[600], fontSize: typography.fontSize.xs, fontWeight: "700", fontVariant: ["tabular-nums"] }}>≈ {formatPrice(pc.each * c.qty)}</Text>}
+            </View>
           </View>
-          <Text style={{ color: colors.text, fontVariant: ["tabular-nums"] }}>{dims(c)}</Text>
-        </View>
-      ))}
-      <Text style={{ color: colors.textLight, marginTop: spacing.sm, fontSize: typography.fontSize.xs }}>Length × width × thickness, mm</Text>
+        );
+      })}
+      <Text style={{ color: colors.textLight, marginTop: spacing.sm, fontSize: typography.fontSize.xs }}>
+        Length × width × thickness, mm. Prices are each line's share of the stock bought; see Cost for the full breakdown.
+      </Text>
+    </>
+  );
+
+  const shopTab = <ShoppingListCard cutList={cutList} title={template.name} materials={materials} embedded />;
+  const costTab = (
+    <>
+      <TimberPriceCard cutList={cutList} woodSpecies={species} materials={materials} embedded />
+      <FullPlanLink onPress={openFullPlan} />
     </>
   );
 
   const panel = (
     <View style={[wide ? { flex: 0.34 } : { flex: 1 }, { margin: spacing.md, borderRadius: radii.xl, overflow: "hidden", backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassBorder, ...shadows.card }]}>
       <View style={{ padding: spacing.lg, paddingBottom: spacing.sm }}>
-        <Heading light="Build plan ·" bold={template.name} size={typography.fontSize["2xl"]} />
-        <Text style={{ color: colors.textSecondary, marginTop: 4 }}>
-          {model.overall.width} W × {model.overall.height} H × {model.overall.depth} D mm · {model.parts.length} parts
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
+          <View style={{ flex: 1 }}>
+            <Heading light="Build plan ·" bold={template.name} size={typography.fontSize["2xl"]} />
+            <Text style={{ color: colors.textSecondary, marginTop: 4 }}>
+              {model.overall.width} W × {model.overall.height} H × {model.overall.depth} D mm · {model.parts.length} parts
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={openFullPlan}
+            accessibilityRole="button"
+            accessibilityLabel="Open the full build plan: cut list, shopping list, glass, weights and cost"
+            style={{ paddingVertical: 10, paddingHorizontal: 14, borderRadius: radii.full, borderWidth: 1, borderColor: colors.glassBorder, backgroundColor: colors.glassStrong, ...shadows.sm }}
+          >
+            <Text style={{ fontWeight: "700", color: colors.text }}>Full plan ↗</Text>
+          </TouchableOpacity>
+        </View>
         {error && tab !== "sizes" && (
           <TouchableOpacity onPress={() => setTab(errorKey === "_" ? "parts" : "sizes")} style={{ marginTop: spacing.sm, padding: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radii.lg, backgroundColor: colors.error.light }}>
             <Text style={{ color: colors.error.DEFAULT, fontWeight: "600" }}>{error} · showing the last model that worked</Text>
@@ -424,16 +491,21 @@ export default function ModelScreen({ route }: Props) {
           stretch
           size="sm"
           style={{ marginTop: spacing.md }}
-          tabs={[{ id: "parts", label: "Parts" }, { id: "sizes", label: "Sizes" }, { id: "steps", label: "Steps" }, { id: "cut", label: "Cut list" }] as { id: PanelTab; label: string }[]}
+          tabs={[
+            { id: "parts", label: "Parts" }, { id: "sizes", label: "Sizes" }, { id: "steps", label: "Steps" },
+            { id: "cut", label: "Cuts" }, { id: "shop", label: "Shopping" }, { id: "cost", label: "Cost" },
+          ] as { id: PanelTab; label: string }[]}
           value={tab}
           onChange={(id) => { setTab(id); if (id === "steps") setSelectedId(null); }}
         />
       </View>
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.xs }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={panelScroll} key={tab} contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.xs }} keyboardShouldPersistTaps="handled">
         {tab === "parts" && partsTab}
         {tab === "sizes" && sizesTab}
         {tab === "steps" && stepsTab}
         {tab === "cut" && cutTab}
+        {tab === "shop" && shopTab}
+        {tab === "cost" && costTab}
       </ScrollView>
     </View>
   );
@@ -470,7 +542,23 @@ function groupParts(parts: PartInstance[]): [string, PartInstance[]][] {
   return [...m.entries()];
 }
 
-function PartDetail({ part, model, onZoom, framed }: { part: PartInstance; model: AssemblyModel; onZoom: (target: string) => void; framed: string | null }) {
+/** One piece of a part as the cut list and cost estimate see it (cut length includes tenons and horns). */
+function partPiece(p: PartInstance) {
+  return { name: p.specName ?? p.name, length: cutLength(p), width: p.size.width, thickness: p.size.thickness };
+}
+
+type PartDetailProps = {
+  part: PartInstance;
+  model: AssemblyModel;
+  onZoom: (target: string) => void;
+  framed: string | null;
+  /** undefined while prices load; null when this part isn't priced. */
+  price?: PartCost | null;
+  pricingLoading?: boolean;
+  onOpenCost: () => void;
+};
+
+function PartDetail({ part, model, onZoom, framed, price, pricingLoading, onOpenCost }: PartDetailProps) {
   const { colors, spacing, radii, typography, shadows } = useTheme();
   const joints = model.joints.filter((j) => j.parts.includes(part.id));
   // tenons, horns, mortises and dowel / pocket holes get their own close-up buttons (pin holes are too many to list)
@@ -499,6 +587,29 @@ function PartDetail({ part, model, onZoom, framed }: { part: PartInstance; model
         </Text>
       )}
       <TouchableOpacity
+        onPress={onOpenCost}
+        accessibilityRole="button"
+        accessibilityLabel="Open the cost breakdown"
+        style={{ flexDirection: "row", alignItems: "center", marginTop: spacing.sm, padding: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radii.lg, backgroundColor: colors.peach[50], borderWidth: 1, borderColor: colors.peach[200] }}
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: colors.textSecondary, fontWeight: "600", fontSize: typography.fontSize.xs }}>
+            {price ? "PRICE, EACH" : "PRICE"}
+          </Text>
+          {price ? (
+            <>
+              <Text style={{ color: colors.text, fontSize: typography.fontSize.xl, fontWeight: "300", fontVariant: ["tabular-nums"] }}>≈ {formatPrice(price.each)}</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs }}>{price.basis}</Text>
+            </>
+          ) : (
+            <Text style={{ color: colors.textSecondary, marginTop: 2 }}>
+              {pricingLoading || price === undefined ? "Loading prices…" : part.category === "hardware" ? "Hardware is priced in the Cost tab" : "Not priced: see the Cost tab"}
+            </Text>
+          )}
+        </View>
+        <Text style={{ color: colors.primary[700], fontWeight: "700" }}>Cost ›</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
         onPress={() => onZoom(part.id)}
         accessibilityLabel={`Zoom to ${part.name}`}
         style={{ marginTop: spacing.md, paddingVertical: 14, borderRadius: radii.full, alignItems: "center", backgroundColor: framed === part.id ? colors.primary[700] : colors.primary[500], ...shadows.button }}
@@ -523,6 +634,36 @@ function PartDetail({ part, model, onZoom, framed }: { part: PartInstance; model
         </View>
       )}
     </View>
+  );
+}
+
+/** Estimated total in the 3D toolbar; opens the Cost tab. */
+function CostChip({ estimate, loading, active, onPress }: { estimate: CostEstimate | null; loading: boolean; active: boolean; onPress: () => void }) {
+  const { colors, radii, shadows } = useTheme();
+  const label = loading || !estimate ? "…" : estimate.total > 0 ? `≈ ${formatPrice(estimate.total)}` : "";
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={estimate && estimate.total > 0 ? `Estimated cost ${formatPrice(estimate.total)}. Open the cost breakdown` : "Open the cost breakdown"}
+      style={{
+        flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10, paddingHorizontal: 16, borderRadius: radii.full,
+        backgroundColor: active ? colors.primary[500] : "rgba(255,255,255,0.85)", borderWidth: 1, borderColor: active ? colors.primary[500] : colors.glassBorder,
+        ...(active ? shadows.button : shadows.sm),
+      }}
+    >
+      {label ? <Text style={{ fontWeight: "800", fontSize: 15, color: active ? "#fff" : colors.text, fontVariant: ["tabular-nums"] }}>{label}</Text> : null}
+      <Text style={{ fontWeight: "700", fontSize: 13, color: active ? "#fff" : colors.primary[700] }}>Cost ›</Text>
+    </TouchableOpacity>
+  );
+}
+
+function FullPlanLink({ onPress }: { onPress: () => void }) {
+  const { colors, spacing } = useTheme();
+  return (
+    <TouchableOpacity onPress={onPress} accessibilityRole="button" style={{ alignSelf: "flex-start", marginBottom: spacing.lg }}>
+      <Text style={{ color: colors.primary[700], fontWeight: "700" }}>Open the full build plan (glass, weights, cost) ↗</Text>
+    </TouchableOpacity>
   );
 }
 

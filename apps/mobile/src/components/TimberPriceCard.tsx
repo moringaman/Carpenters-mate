@@ -13,6 +13,8 @@ interface TimberPriceCardProps {
   woodSpecies: string;
   /** Pass these to share the material choice with other tabs (e.g. the shopping list). */
   materials?: Materials;
+  /** Inside another panel (the 3D view): no card background or title of its own. */
+  embedded?: boolean;
 }
 
 export interface Materials {
@@ -117,7 +119,7 @@ export function useMaterials(woodSpecies: string): Materials {
   return { sheet, solid, setSheet, setSolid };
 }
 
-export default function TimberPriceCard({ cutList, woodSpecies, materials }: TimberPriceCardProps) {
+export default function TimberPriceCard({ cutList, woodSpecies, materials, embedded }: TimberPriceCardProps) {
   const local = useMaterials(woodSpecies);
   const { sheet: sheetMaterial, solid: solidMaterial, setSheet: setSheetMaterial, setSolid: setSolidMaterial } = materials ?? local;
   const { estimate, isLoading, error, offlineSince, reload } = usePricing(cutList, sheetMaterial, solidMaterial);
@@ -132,8 +134,8 @@ export default function TimberPriceCard({ cutList, woodSpecies, materials }: Tim
   ];
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Timber Cost Estimate</Text>
+    <View style={embedded ? styles.embedded : styles.container}>
+      {!embedded && <Text style={styles.title}>Timber Cost Estimate</Text>}
 
       {hasSolid && <Selector label="SOLID TIMBER" options={SOLID_MATERIALS} value={solidMaterial} onChange={setSolidMaterial} />}
       {hasSheet && <Selector label="SHEET MATERIAL" options={SHEET_MATERIALS} value={sheetMaterial} onChange={setSheetMaterial} />}
@@ -225,6 +227,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.glassBorder,
     ...shadows.card,
+  },
+  embedded: {
+    marginBottom: 20,
   },
   title: {
     fontSize: 24,
