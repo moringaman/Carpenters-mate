@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useImperativeHandle, forwardRef } fr
 import { View, PanResponder, Platform, StyleSheet, LayoutChangeEvent, GestureResponderEvent } from "react-native";
 import { Canvas, useFrame, useThree } from "@react-three/fiber/native";
 import * as THREE from "three";
-import { rotate, worldBox } from "@carpenters-mate/geometry-engine";
+import { boardMesh, rotate, worldBox } from "@carpenters-mate/geometry-engine";
 import type { AssemblyModel, CameraPreset, Dimension, Feature, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
 
 /** mm → scene units (metres). */
@@ -435,7 +435,15 @@ function Scene(props: Props & { centre: Vec3; bridge: React.MutableRefObject<{ g
 function bodyGeometry(part: PartInstance): THREE.BufferGeometry {
   const L = part.size.length * S, W = part.size.width * S, T = part.size.thickness * S;
   const bevel = part.features.find((f) => f.type === "bevel" && (f.face === "face" || f.face === "back"));
-  if (!bevel) return new THREE.BoxGeometry(L, W, T);
+  if (!bevel) {
+    // rebates, grooves and housings cut into the board (engine mesh, mm → m)
+    const cut = boardMesh(part);
+    if (!cut) return new THREE.BoxGeometry(L, W, T);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(cut.positions.map((v) => v * S), 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(cut.normals, 3));
+    return g;
+  }
   const run = bevel.dims.width * S, drop = bevel.dims.depth * S;
   const sz = bevel.face === "back" ? -1 : 1; // which z face slopes
   // Profile in (y, z): the sloped face runs from y = -W/2 (drop) to y = -W/2 + run (full).
@@ -460,7 +468,10 @@ function featureBoxes(part: PartInstance): Box[] {
   const L = part.size.length, W = part.size.width, T = part.size.thickness;
   const out: Box[] = [];
   const e = 0.6; // inlay proud of the surface, mm
-  for (const f of part.features) {
+  // features already cut into the body (no bevel on the board) need no marker
+  const cutIdx = new Set(part.features.some((f) => f.type === "bevel" && (f.face === "face" || f.face === "back")) ? [] : boardMesh(part)?.cut ?? []);
+  part.features.forEach((f, fi) => {
+    if (cutIdx.has(fi)) return;
     const { length: fl, width: fw, depth: fd } = f.dims;
     const along = -L / 2 + (f.offset ?? (L - fl) / 2) + fl / 2;
     const across = f.across ?? 0;
@@ -469,10 +480,10 @@ function featureBoxes(part: PartInstance): Box[] {
       const w = f.type === "horn" ? W * 0.9 : fw;
       const t = f.type === "horn" ? T * 0.9 : fd;
       out.push({ size: [fl, w, t], pos: [sx * (L / 2 + fl / 2), 0, 0], recess: false });
-      continue;
+      return;
     }
     // pockets are filled by their pocket piece; bevels shape the body instead
-    if (f.type === "bevel" || f.type === "pocket") continue;
+    if (f.type === "bevel" || f.type === "pocket") return;
     switch (f.face) {
       case "edge-top":
       case "edge-bottom": {
@@ -493,7 +504,7 @@ function featureBoxes(part: PartInstance): Box[] {
         out.push({ size: [e, Math.min(fl, W), Math.min(fw, T)], pos: [sx * (L / 2 + e / 2), across, 0], recess: true });
       }
     }
-  }
+  });
   return out;
 }
 

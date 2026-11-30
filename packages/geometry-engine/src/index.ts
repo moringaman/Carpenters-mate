@@ -1,4 +1,6 @@
 export type { Template } from './Template';
+export { CUT_FEATURES, boardMesh, notchFor } from './mesh';
+export type { BoardMesh, Notch } from './mesh';
 export { cutLength, cutListFromModel, placePart, RECESS_FEATURES, rotate, rotationFor, worldBox } from './assembly';
 export type { Orientation } from './assembly';
 export { BoxSashWindow } from './templates/BoxSashWindow';

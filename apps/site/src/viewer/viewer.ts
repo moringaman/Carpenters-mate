@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { boardMesh } from '@carpenters-mate/geometry-engine';
 import type { ViewerModel } from '../lib/samples';
 
 type Part = ViewerModel['parts'][number];
@@ -38,7 +39,15 @@ function explodeOffset(p: Part, s: number, twoStage: boolean): Vec3 {
 function bodyGeometry(part: Part): THREE.BufferGeometry {
   const L = part.size.length * S, W = part.size.width * S, T = part.size.thickness * S;
   const bevel = part.features.find((f) => f.type === 'bevel' && (f.face === 'face' || f.face === 'back'));
-  if (!bevel) return new THREE.BoxGeometry(L, W, T);
+  if (!bevel) {
+    // rebates, grooves and housings cut into the board (engine mesh, mm → m)
+    const cut = boardMesh(part);
+    if (!cut) return new THREE.BoxGeometry(L, W, T);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(cut.positions.map((v) => v * S), 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(cut.normals, 3));
+    return g;
+  }
   const run = bevel.dims.width * S, drop = bevel.dims.depth * S;
   const sz = bevel.face === 'back' ? -1 : 1;
   const shape = new THREE.Shape();
@@ -59,7 +68,10 @@ function featureBoxes(part: Part): Box[] {
   const L = part.size.length, W = part.size.width, T = part.size.thickness;
   const out: Box[] = [];
   const e = 0.6;
-  for (const f of part.features) {
+  // features already cut into the body (no bevel on the board) need no marker
+  const cutIdx = new Set(part.features.some((f) => f.type === 'bevel' && (f.face === 'face' || f.face === 'back')) ? [] : boardMesh(part)?.cut ?? []);
+  part.features.forEach((f, fi) => {
+    if (cutIdx.has(fi)) return;
     const { length: fl, width: fw, depth: fd } = f.dims;
     const along = -L / 2 + (f.offset ?? (L - fl) / 2) + fl / 2;
     const across = f.across ?? 0;
@@ -68,9 +80,9 @@ function featureBoxes(part: Part): Box[] {
       const w = f.type === 'horn' ? W * 0.9 : fw;
       const t = f.type === 'horn' ? T * 0.9 : fd;
       out.push({ size: [fl, w, t], pos: [sx * (L / 2 + fl / 2), 0, 0], recess: false });
-      continue;
+      return;
     }
-    if (f.type === 'bevel' || f.type === 'pocket') continue;
+    if (f.type === 'bevel' || f.type === 'pocket') return;
     switch (f.face) {
       case 'edge-top':
       case 'edge-bottom': {
@@ -90,7 +102,7 @@ function featureBoxes(part: Part): Box[] {
         out.push({ size: [e, Math.min(fl, W), Math.min(fw, T)], pos: [sx * (L / 2 + e / 2), across, 0], recess: true });
       }
     }
-  }
+  });
   return out;
 }
 
