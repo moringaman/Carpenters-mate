@@ -28,19 +28,28 @@ type Props = {
   navigation: NativeStackNavigationProp<RootStackParamList, "Home">;
 };
 
+const iconFor = (id: string) =>
+  id.includes("sash") ? "🪟" : id.includes("kitchen") ? "🍳" : id.includes("bookcase") ? "📚" : id.includes("cabinet") ? "🗄️" : id.includes("shutter") ? "🪵" : "🚪";
+
 // Template metadata comes straight from the geometry engine (single source of truth).
-const templates: BaseTemplate[] = ([new BoxSashWindow(), new Bookcase(), new Cabinet(), new KitchenBaseUnit(), new PanelDoor(), new PlantationShutter()] as Template[]).map(
+const engineTemplates: Template[] = [new BoxSashWindow(), new Bookcase(), new Cabinet(), new KitchenBaseUnit(), new PanelDoor(), new PlantationShutter()];
+const templates: BaseTemplate[] = engineTemplates.map(
   ({ id, name, description, inputs, selects, defaults }) => ({ id, name, description, inputs, selects, defaults })
 );
 
-const FEATURED = [
-  ["cabinet", "Face-Frame Cabinet", "🗄️", "Doors, shelves and face frame"],
-  ["box-sash", "Box Sash Window", "🪟", "Sashes, box, weights and glass"],
-  ["plantation-shutter", "Plantation Shutters", "🪵", "Louvres, frames and bi-folds"],
-] as const;
+/** Short card blurbs; a design without one falls back to its description. */
+const BLURBS: Record<string, string> = {
+  cabinet: "Doors, shelves and face frame",
+  "box-sash": "Sashes, box, weights and glass",
+  "plantation-shutter": "Louvres, frames and bi-folds",
+  "panel-door": "1 to 6 panels, stiles, rails and muntins",
+  bookcase: "Platform, shelves, face frame and skirting",
+};
 
-const iconFor = (id: string) =>
-  id.includes("sash") ? "🪟" : id.includes("kitchen") ? "🍳" : id.includes("bookcase") ? "📚" : id.includes("cabinet") ? "🗄️" : id.includes("shutter") ? "🪵" : "🚪";
+// Every design that builds a 3D model gets a 3D card, so new models show up here automatically.
+const FEATURED = engineTemplates
+  .filter((t) => typeof t.model === "function")
+  .map((t) => [t.id, t.name, iconFor(t.id), BLURBS[t.id] ?? t.description] as const);
 
 export default function HomeScreen({ navigation }: Props) {
   const { width } = useWindowDimensions();
