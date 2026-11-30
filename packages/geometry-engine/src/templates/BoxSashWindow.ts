@@ -15,13 +15,16 @@ import {
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
 import { buttJoin, joinSelect, joinWording, pickJoin } from '../joinery';
 import type { JoinMethod } from '@carpenters-mate/shared-types';
+import {
+  BACK_BEDDING, glassOnlyThickness, glazingDescription, glazingSelect, glazingSpec, isSealedUnit,
+  minSashThickness, sealedRebateWidth, unitThickness,
+} from '../glazing';
 
 /** Pocket holes would show on a sash and cut into the glazing rebate, so they are not offered. */
 const SASH_JOINS: JoinMethod[] = ['mortise-tenon', 'dowel', 'screw'];
 
 const GLASS_DENSITY = 2500;
 const IRON_DENSITY = 7200;
-const GLASS_THICKNESS = 4;
 const DEFAULT_SPECIES = 'pine';
 
 /** Density (kg/m³) of the selected species; falls back to pine. */
@@ -45,6 +48,12 @@ export function speciesDensity(species?: string): number {
  * carry tenons, stiles carry mortises) or, if chosen, dowelled or screwed butt
  * joints with the rails cut to shoulder length. The top sash stiles carry horns, and all sash members are rebated for glass.
  * Weights are sized to balance their sash (half the sash weight each).
+ *
+ * Glazing is single 4 mm glass in putty by default, or a sealed unit (slimline,
+ * double or triple). A unit sets the rebate (front cover + unit + back bedding
+ * wide, deep enough to hide the edge seal), adds pinned glazing beads for the
+ * thicker units, and raises the sash thickness to the next standard stock size
+ * that leaves enough timber behind the rebate (e.g. 57 mm for 24 mm units).
  */
 export class BoxSashWindow implements Template {
   readonly id = 'box-sash';
@@ -53,7 +62,7 @@ export class BoxSashWindow implements Template {
   readonly inputs: TemplateInput[] = [
     { key: 'H', label: 'Overall Height', unit: 'mm', default: 1200, min: 600, max: 3600 },
     { key: 'W', label: 'Overall Width', unit: 'mm', default: 900, min: 450, max: 3000 },
-    { key: 'timberThickness', label: 'Sash Thickness', unit: 'mm', default: 44, min: 30, max: 80 },
+    { key: 'timberThickness', label: 'Sash Thickness', unit: 'mm', default: 44, min: 30, max: 80, hint: 'Raised automatically if the glazing needs thicker sashes' },
     { key: 'boxLiningThickness', label: 'Box Lining Thickness', unit: 'mm', default: 18, min: 9, max: 32 },
     // ── Advanced: shop sizes a joiner may change ──
     { key: 'stileWidth', label: 'Sash Stile Width', unit: 'mm', default: 44, min: 30, max: 100, advanced: true },
@@ -61,7 +70,7 @@ export class BoxSashWindow implements Template {
     { key: 'meetingRailWidth', label: 'Meeting Rail Width', unit: 'mm', default: 56, min: 35, max: 120, advanced: true },
     { key: 'hornLength', label: 'Horn Length', unit: 'mm', default: 75, min: 0, max: 150, advanced: true, hint: '0 = no horns' },
     { key: 'tenonLength', label: 'Tenon Length', unit: 'mm', default: 38, min: 15, max: 100, advanced: true, hint: 'Mortise & tenon only; no longer than the stile width' },
-    { key: 'rebateDepth', label: 'Glazing Rebate Depth', unit: 'mm', default: 12, min: 6, max: 25, advanced: true },
+    { key: 'rebateDepth', label: 'Glazing Rebate Depth', unit: 'mm', default: 12, min: 6, max: 25, advanced: true, hint: 'Sealed units need at least 14-18 mm to hide the edge seal' },
     { key: 'cillThickness', label: 'Cill Thickness', unit: 'mm', default: 70, min: 40, max: 120, advanced: true },
     { key: 'cillSlope', label: 'Cill Slope', unit: '°', default: 10, min: 0, max: 20, advanced: true },
     { key: 'pulleyStileThickness', label: 'Pulley Stile Thickness', unit: 'mm', default: 25, min: 18, max: 40, advanced: true },
@@ -69,7 +78,7 @@ export class BoxSashWindow implements Template {
     { key: 'partingBeadWidth', label: 'Parting Bead Width', unit: 'mm', default: 22, min: 15, max: 35, advanced: true, hint: '8 mm of it sits in the groove' },
     { key: 'staffBeadThickness', label: 'Staff Bead Thickness', unit: 'mm', default: 16, min: 10, max: 25, advanced: true },
     { key: 'staffBeadWidth', label: 'Staff Bead Width', unit: 'mm', default: 25, min: 15, max: 45, advanced: true },
-    { key: 'clearance', label: 'Glass Clearance', unit: 'mm', default: 3, min: 1, max: 6, advanced: true, hint: 'Glass cut this much under the rebate size' },
+    { key: 'clearance', label: 'Glass Clearance', unit: 'mm', default: 3, min: 1, max: 6, advanced: true, hint: 'Glass cut this much under the rebate size (sealed units: at least 6)' },
     { key: 'sashClearance', label: 'Sash Running Clearance', unit: 'mm', default: 2, min: 0.5, max: 5, advanced: true },
   ];
   readonly selects = [
@@ -80,6 +89,7 @@ export class BoxSashWindow implements Template {
       default: DEFAULT_SPECIES,
     },
     joinSelect('joints', 'Sash Joints', SASH_JOINS, 'mortise-tenon'),
+    glazingSelect(),
   ];
   readonly defaults = {
     stileWidth: 44,
@@ -110,16 +120,10 @@ export class BoxSashWindow implements Template {
 
   build(inputs: Record<string, number>, selects: Record<string, string>): BuildResult {
     const model = this.model(inputs, selects);
-    const density = speciesDensity(selects?.species);
-    const massOf = (prefix: string, glassId: string) => {
-      const timber = model.parts
-        .filter((p) => p.partSpecId.startsWith(prefix))
-        .reduce((sum, p) => sum + (cutLength(p) * p.size.width * p.size.thickness * density) / 1e9, 0);
-      const g = model.parts.find((p) => p.id === glassId)!;
-      return timber + (g.size.length * g.size.width * g.size.thickness * GLASS_DENSITY) / 1e9;
-    };
-    const topSashWeight = massOf('sash-top', 'glass-top');
-    const bottomSashWeight = massOf('sash-bot', 'glass-bot');
+    const g = glazingSpec(selects?.glazing);
+    const massOf = sashMass(model.parts, speciesDensity(selects?.species), glassOnlyThickness(g));
+    const topSashWeight = massOf('top');
+    const bottomSashWeight = massOf('bot');
     const totalWeight = topSashWeight + bottomSashWeight;
     const glass = model.parts.find((p) => p.id === 'glass-top')!;
     return {
@@ -128,16 +132,30 @@ export class BoxSashWindow implements Template {
       selects,
       defaults: { ...this.defaults, ...pickAdvanced(this.inputs, inputs) },
       cutList: cutListFromModel(model),
-      glass: { height: glass.size.length, width: glass.size.width, thickness: glass.size.thickness },
+      glass: { height: glass.size.length, width: glass.size.width, thickness: glass.size.thickness, spec: glass.spec, panes: 2 },
       weights: { topSashWeight, bottomSashWeight, totalWeight, counterweightPerSide: totalWeight / 2 },
     };
   }
 
   model(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
     const v = resolveInputs(this.inputs, inputs);
-    const { H, W, timberThickness: T, boxLiningThickness: b } = v;
+    const { H, W, timberThickness: enteredT, boxLiningThickness: b } = v;
     const d = { ...this.defaults, ...v };
-    const sw = d.stileWidth, rw = d.railWidth, tl = d.tenonLength, rd = d.rebateDepth;
+    // ── Glazing: a sealed unit sets the rebate and may need thicker sashes ──
+    const g = glazingSpec(selects?.glazing);
+    const sealed = isSealedUnit(g);
+    const unitT = unitThickness(g);
+    const T = Math.max(enteredT, minSashThickness(g));
+    const thickened = T > enteredT;
+    const rd = Math.max(d.rebateDepth, g.minRebateDepth);
+    const clearance = Math.max(d.clearance, g.minClearance);
+    const beaded = g.retention === 'bead';
+    /** Rebate width across the thickness, from the outside face. */
+    const rebW = sealed ? sealedRebateWidth(g) : Math.round(T / 3) + 2;
+    /** Glass/unit face, back from the sash's outside face. */
+    const glassZ = g.frontCover;
+    const glassSpec = glazingDescription(g);
+    const sw = d.stileWidth, rw = d.railWidth, tl = d.tenonLength;
     const mrW = d.meetingRailWidth;
     const join = pickJoin(selects?.joints, SASH_JOINS, 'mortise-tenon');
     const isMT = join === 'mortise-tenon';
@@ -173,7 +191,7 @@ export class BoxSashWindow implements Template {
     type P = {
       id: string; partSpecId: string; name: string; specName?: string; category: PartCategory; material: string;
       length: number; width: number; thickness: number; group: string; explode: Vec3; explode2?: Vec3;
-      features?: Feature[]; notes?: string;
+      features?: Feature[]; notes?: string; spec?: string;
     };
     const add = (p: P, min: Vec3, o: Orientation) => {
       const { length, width, thickness, features = [], ...rest } = p;
@@ -181,11 +199,15 @@ export class BoxSashWindow implements Template {
     };
 
     // ── Sashes ─────────────────────────────────────────────────────────────
+    const thickNote = thickened ? `${T} mm thick to take ${unitT} mm units` : undefined;
+    const rebateTip = sealed
+      ? `Cut the glazing rebates ${rebW}mm wide and ${rd}mm deep before assembly: ${g.frontCover}mm ${beaded ? 'bead' : 'putty'} + ${unitT}mm unit + ${BACK_BEDDING}mm bedding. Long-and-short shoulders keep the ${isMT ? 'tenons' : 'fixings'} in the timber behind the rebate.`
+      : `Cut the ${rd}mm glazing rebates before assembly.`;
     const timber = { category: 'solid' as const, material: speciesMaterial(selects?.species) };
     const tenon = (face: 'end-left' | 'end-right', railWidth: number): Feature =>
       ({ type: 'tenon', face, dims: { length: tl, width: Math.round(railWidth * 0.75), depth: Math.round(T / 3) } });
     const rebate = (face: Feature['face'], length: number): Feature =>
-      ({ type: 'rebate', face, dims: { length, width: Math.round(T / 3) + 2, depth: rd }, offset: 0, note: 'Glazing rebate, outside face' });
+      ({ type: 'rebate', face, dims: { length, width: rebW, depth: rd }, offset: 0, note: `Glazing rebate, outside face${sealed ? ` (${rebW} × ${rd} for ${unitT} mm units)` : ''}` });
     const mortise = (face: Feature['face'], railWidth: number, offset: number): Feature =>
       ({ type: 'mortise', face, dims: { length: Math.round(railWidth * 0.75), width: Math.round(T / 3), depth: tl }, offset });
 
@@ -208,7 +230,7 @@ export class BoxSashWindow implements Template {
         rebate(inner, hs),
         ...(isTop && d.hornLength > 0 ? [{ type: 'horn', face: 'end-left', dims: { length: d.hornLength, width: sw, depth: T }, note: 'Horn below the meeting rail' } as Feature] : []),
       ];
-      const stile = { ...timber, partSpecId: `${spec}-stile`, specName: `${label} stiles`, length: hs, width: sw, thickness: T, group: isTop ? "top-sash" : "bottom-sash" };
+      const stile = { ...timber, partSpecId: `${spec}-stile`, specName: `${label} stiles`, length: hs, width: sw, thickness: T, group: isTop ? "top-sash" : "bottom-sash", notes: thickNote };
       add({ ...stile, id: `${pre}-stile-l`, name: `${label} left stile`, explode: s1, explode2: [-E * 0.5, 0, 0], features: stileFeatures('edge-bottom') }, [sx0, yb, z], 'YXZ');
       add({ ...stile, id: `${pre}-stile-r`, name: `${label} right stile`, explode: s1, explode2: [E * 0.5, 0, 0], features: stileFeatures('edge-top') }, [sx1 - sw, yb, z], 'YXZ');
 
@@ -220,24 +242,41 @@ export class BoxSashWindow implements Template {
         name: isTop ? 'Top sash top rail' : 'Bottom sash meeting rail', length: railLen, width: upperRailW, thickness: T,
         group: isTop ? "top-sash" : "bottom-sash", explode: s1, explode2: [0, E * 0.45, 0],
         features: [...(isMT ? [tenon('end-left', upperRailW), tenon('end-right', upperRailW)] : []), rebate('edge-bottom', railLen)],
-        notes: isTop ? undefined : 'Meeting rail; dovetailed in traditional work',
+        notes: joinNotes(isTop ? undefined : 'Meeting rail; dovetailed in traditional work', thickNote),
       }, [sx0 + sw, yb + hs - upperRailW, z], 'XYZ');
       add({
         ...timber, id: lowerId, partSpecId: isTop ? 'sash-top-rail-b' : 'sash-bot-rail-b',
         name: isTop ? 'Top sash meeting rail' : 'Bottom sash bottom rail', length: railLen, width: lowerRailW, thickness: T,
         group: isTop ? "top-sash" : "bottom-sash", explode: s1, explode2: [0, -E * 0.45, 0],
         features: [...(isMT ? [tenon('end-left', lowerRailW), tenon('end-right', lowerRailW)] : []), rebate('edge-top', railLen)],
-        notes: isTop ? 'Meeting rail; dovetailed in traditional work' : undefined,
+        notes: joinNotes(isTop ? 'Meeting rail; dovetailed in traditional work' : undefined, thickNote),
       }, [sx0 + sw, yb, z], 'XYZ');
 
-      // glass sits in the rebates, set back from the outside face for putty
-      const gW = railLen + 2 * rd - d.clearance;
-      const gH = hs - upperRailW - lowerRailW + 2 * rd - d.clearance;
+      // glass sits in the rebates, set back from the outside face for putty or a bead
+      const gW = railLen + 2 * rd - clearance;
+      const gH = hs - upperRailW - lowerRailW + 2 * rd - clearance;
+      const group = isTop ? "top-sash" : "bottom-sash";
       add({
-        id: `glass-${which}`, partSpecId: `glass-${which}`, name: `${label} glass`, category: 'glass', material: 'glass',
-        length: gH, width: gW, thickness: GLASS_THICKNESS, group: isTop ? "top-sash" : "bottom-sash", explode: s1,
-        explode2: [0, 0, (isTop ? -1 : 1) * E * 0.35], notes: 'Bedded in putty',
-      }, [sx0 + sw - rd + d.clearance / 2, yb + lowerRailW - rd + d.clearance / 2, z + 6], 'YXZ');
+        id: `glass-${which}`, partSpecId: `glass-${which}`, name: `${label} ${sealed ? 'sealed unit' : 'glass'}`, category: 'glass', material: 'glass',
+        length: gH, width: gW, thickness: unitT, group, explode: s1,
+        explode2: [0, 0, (isTop ? -1 : 1) * E * 0.35], spec: glassSpec,
+        notes: !sealed ? 'Bedded in putty'
+          : beaded ? `On setting blocks, ${BACK_BEDDING} mm back bedding, held by pinned glazing beads`
+          : `On setting blocks, ${BACK_BEDDING} mm back bedding, fronted with unit-compatible putty`,
+      }, [sx0 + sw - rd + clearance / 2, yb + lowerRailW - rd + clearance / 2, z + glassZ], 'YXZ');
+      // glazing beads fill the front of the rebate: sides full height, top and bottom between them
+      const beadIds: string[] = [];
+      if (beaded) {
+        const openY0 = yb + lowerRailW - rd, openH = hs - upperRailW - lowerRailW + 2 * rd;
+        const bead = { ...timber, width: rd, thickness: g.frontCover, group, explode: s1, notes: 'Pinned, not glued, so the unit can be replaced' };
+        const bs = isTop ? 'sash-top-bead' : 'sash-bot-bead';
+        const out = (isTop ? -1 : 1) * E * 0.5;
+        add({ ...bead, id: `${pre}-bead-l`, partSpecId: `${bs}-side`, specName: `${label} side glazing beads`, name: `${label} left glazing bead`, length: openH, explode2: [-E * 0.1, 0, out] }, [sx0 + sw - rd, openY0, z], 'YXZ');
+        add({ ...bead, id: `${pre}-bead-r`, partSpecId: `${bs}-side`, specName: `${label} side glazing beads`, name: `${label} right glazing bead`, length: openH, explode2: [E * 0.1, 0, out] }, [sx1 - sw, openY0, z], 'YXZ');
+        add({ ...bead, id: `${pre}-bead-t`, partSpecId: `${bs}-end`, specName: `${label} top and bottom glazing beads`, name: `${label} top glazing bead`, length: railLen, explode2: [0, E * 0.1, out] }, [sx0 + sw, yb + hs - upperRailW, z], 'XYZ');
+        add({ ...bead, id: `${pre}-bead-b`, partSpecId: `${bs}-end`, specName: `${label} top and bottom glazing beads`, name: `${label} bottom glazing bead`, length: railLen, explode2: [0, -E * 0.1, out] }, [sx0 + sw, yb + lowerRailW - rd, z], 'XYZ');
+        beadIds.push(`${pre}-bead-l`, `${pre}-bead-r`, `${pre}-bead-t`, `${pre}-bead-b`);
+      }
       // butt-jointed corners: dowels or plugged screws through the stiles
       const fixingIds: string[] = [];
       const cornerJ: Joint[] = [];
@@ -245,14 +284,14 @@ export class BoxSashWindow implements Template {
         const byId = (id: string) => parts.find((p) => p.id === id)!;
         for (const rail of [upperId, lowerId]) {
           for (const side of ['l', 'r'] as const) {
-            const { joint, fixings } = buttJoin(join, { id: `j-${rail}-${pre}-stile-${side}`, rail: byId(rail), post: byId(`${pre}-stile-${side}`), end: side === 'l' ? 'left' : 'right', hidden: 1 });
+            const { joint, fixings } = buttJoin(join, { id: `j-${rail}-${pre}-stile-${side}`, rail: byId(rail), post: byId(`${pre}-stile-${side}`), end: side === 'l' ? 'left' : 'right', hidden: 1, ...(sealed ? { clearFront: rebW } : {}) });
             cornerJ.push(joint);
             parts.push(...fixings);
             fixingIds.push(...fixings.map((f) => f.id));
           }
         }
       }
-      return { yb, z, upperId, lowerId, gH, gW, fixingIds, cornerJ };
+      return { yb, z, upperId, lowerId, gH, gW, fixingIds, cornerJ, beadIds };
     };
     const top = sash('top');
     const bot = sash('bot');
@@ -362,15 +401,12 @@ export class BoxSashWindow implements Template {
     add({ ...frame, id: 'sb-head', partSpecId: 'staff-bead-head', specName: 'Head Staff Bead', name: 'Head staff bead', length: x1 - x0, width: sbW, thickness: sbT, group: 'beads', explode: [0, E * 0.35, E * 0.5] }, [x0, Ht - sbW, zSb], 'XYZ');
 
     // ── Weights: each sash hangs on two, each half the sash weight ─────────
-    const massOf = (prefix: string, glassId: string) =>
-      parts.filter((p) => p.partSpecId.startsWith(prefix))
-        .reduce((s, p) => s + (cutLength(p) * p.size.width * p.size.thickness * density) / 1e9, 0)
-      + (() => { const g = parts.find((p) => p.id === glassId)!; return (g.size.length * g.size.width * g.size.thickness * GLASS_DENSITY) / 1e9; })();
+    const massOf = sashMass(parts, density, glassOnlyThickness(g));
     const wSec = 40; // square weight section, mm
     const maxWl = psLen - 200;
     const weightLen = (kg: number) => Math.min(maxWl, Math.round(((kg / 2) / (IRON_DENSITY * (wSec / 1000) ** 2)) * 1000));
-    const topKg = massOf('sash-top', 'glass-top');
-    const botKg = massOf('sash-bot', 'glass-bot');
+    const topKg = massOf('top');
+    const botKg = massOf('bot');
     const wlTop = weightLen(topKg), wlBot = weightLen(botKg);
     const halfD = D / 2 - 3;
     for (const side of ['l', 'r'] as const) {
@@ -394,6 +430,10 @@ export class BoxSashWindow implements Template {
       ({ id: `j-${rail}-${stile}`, type: 'mortise-tenon', parts: [rail, stile], dims: { tenonLength: tl, tenonWidth: Math.round(railWidth * 0.75), tenonThickness: Math.round(T / 3) } });
     const glazing = (which: 'top' | 'bot', members: string[]): Joint[] =>
       members.map((m) => ({ id: `j-glass-${which}-${m}`, type: 'glazing', parts: [`glass-${which}`, m], dims: { rebateDepth: rd } }));
+    // each bead is pinned to the member whose rebate it sits in
+    const beadJ = (pre: 'ts' | 'bs', upper: string, lower: string): Joint[] => !beaded ? [] : ([
+      ['l', `${pre}-stile-l`], ['r', `${pre}-stile-r`], ['t', upper], ['b', lower],
+    ] as const).map(([s, m]) => ({ id: `j-${pre}-bead-${s}`, type: 'glue-pin', parts: [`${pre}-bead-${s}`, m], dims: { pinLength: 25, spacing: 150 } }));
     const sashJoints = (pre: 'ts' | 'bs', upper: string, lower: string, upperW: number, lowerW: number) => [
       mt(upper, `${pre}-stile-l`, upperW), mt(upper, `${pre}-stile-r`, upperW),
       mt(lower, `${pre}-stile-l`, lowerW), mt(lower, `${pre}-stile-r`, lowerW),
@@ -403,6 +443,8 @@ export class BoxSashWindow implements Template {
     const glassJ = [
       ...glazing('top', ['ts-stile-l', 'ts-stile-r', top.upperId, top.lowerId]),
       ...glazing('bot', ['bs-stile-l', 'bs-stile-r', bot.upperId, bot.lowerId]),
+      ...beadJ('ts', top.upperId, top.lowerId),
+      ...beadJ('bs', bot.upperId, bot.lowerId),
     ];
     const pin = { pinLength: 40, spacing: 150 };
     const j = (id: string, type: Joint['type'], a: string, b2: string, dims: Record<string, number> = {}): Joint => ({ id, type, parts: [a, b2], dims });
@@ -434,7 +476,7 @@ export class BoxSashWindow implements Template {
         title: 'Mark out the sash stiles', adds: ['ts-stile-l', 'ts-stile-r', 'bs-stile-l', 'bs-stile-r'], joints: [],
         dimensions: [{ from: [sx0, top.yb, zTop], to: [sx0, top.yb + hs, zTop], label: `${Math.round(hs)} sash height` }],
         tools: ['Marking gauge', 'Square', ...(isMT ? ['Mortise gauge'] : []), 'Storey rod'],
-        tip: `${d.hornLength > 0 ? `Leave the top sash stiles ${d.hornLength}mm long at the bottom for the horns. ` : ''}Mark all four stiles together from one rod so the ${isMT ? 'mortises' : 'joints'} line up.`,
+        tip: `${thickened ? `Sashes are ${T}mm thick (not ${enteredT}mm) to take ${unitT}mm units. ` : ''}${d.hornLength > 0 ? `Leave the top sash stiles ${d.hornLength}mm long at the bottom for the horns. ` : ''}Mark all four stiles together from one rod so the ${isMT ? 'mortises' : 'joints'} line up.`,
         camera: 'iso',
       },
       {
@@ -442,8 +484,8 @@ export class BoxSashWindow implements Template {
         dimensions: [{ from: [sx0 + sw, top.yb, zTop], to: [sx1 - sw, top.yb, zTop], label: `${Math.round(sashW - 2 * sw)} rail shoulders${words.shoulderNote}` }],
         tools: isMT ? ['Mortise chisel', 'Tenon saw', 'Rebate plane', 'Router'] : [...words.cutTools, 'Rebate plane', 'Router'],
         tip: isMT
-          ? `Tenons are a third of the thickness (${Math.round(T / 3)}mm). Cut the ${rd}mm glazing rebates before assembly.`
-          : `${words.cutTip} Cut the ${rd}mm glazing rebates before assembly.`,
+          ? `Tenons are a third of the thickness (${Math.round(T / 3)}mm). ${rebateTip}`
+          : `${words.cutTip} ${rebateTip}`,
         camera: 'detail', focus: tsCorner,
       },
       {
@@ -460,10 +502,14 @@ export class BoxSashWindow implements Template {
         camera: 'front',
       },
       {
-        title: 'Glaze the sashes', adds: ['glass-top', 'glass-bot'], joints: ids(glassJ),
-        dimensions: [{ from: [sx0 + sw - rd, cT + rw, zBot], to: [sx1 - sw + rd, cT + rw, zBot], label: `${Math.round(bot.gW)} × ${Math.round(bot.gH)} glass` }],
-        tools: ['Glazing sprigs', 'Linseed putty', 'Putty knife'],
-        tip: `Glass is cut ${d.clearance}mm under the rebate size. Bed it in back putty, sprig it, then front-putty.`,
+        title: 'Glaze the sashes', adds: ['glass-top', 'glass-bot', ...top.beadIds, ...bot.beadIds], joints: ids(glassJ),
+        dimensions: [{ from: [sx0 + sw - rd, cT + rw, zBot], to: [sx1 - sw + rd, cT + rw, zBot], label: `${Math.round(bot.gW)} × ${Math.round(bot.gH)} ${sealed ? `${g.buildUp.join('-')} unit` : 'glass'}` }],
+        tools: !sealed ? ['Glazing sprigs', 'Linseed putty', 'Putty knife']
+          : beaded ? ['Setting blocks', 'Glazing tape or low-modulus sealant', 'Mitre saw', 'Pin hammer']
+          : ['Setting blocks', 'Glazing tape or low-modulus sealant', 'Unit-compatible putty', 'Putty knife'],
+        tip: !sealed
+          ? `Glass is cut ${clearance}mm under the rebate size. Bed it in back putty, sprig it, then front-putty.`
+          : `Order two units (${glassSpec}), ${clearance}mm under the rebate size. Seat each unit on setting blocks with ${BACK_BEDDING}mm of back bedding, then ${beaded ? `pin the ${rd} × ${g.frontCover}mm glazing beads (mitred at the corners)` : 'front-putty with a putty that is safe on the edge seal (not plain linseed)'}.`,
         camera: 'front',
       },
       {
@@ -532,6 +578,26 @@ export class BoxSashWindow implements Template {
       steps: steps.map((s, i) => ({ n: i + 1, ...s })),
     };
   }
+}
+
+/** Combine part notes, skipping empty ones. */
+function joinNotes(...notes: (string | undefined)[]): string | undefined {
+  const s = notes.filter(Boolean).join('. ');
+  return s || undefined;
+}
+
+/**
+ * Mass (kg) of one sash: its timber (stiles, rails, beads) plus its glass. Only the
+ * panes count for a sealed unit, not the spacer cavities.
+ */
+function sashMass(parts: PartInstance[], density: number, glassMm: number) {
+  return (which: 'top' | 'bot') => {
+    const timber = parts
+      .filter((p) => p.partSpecId.startsWith(`sash-${which}`))
+      .reduce((s, p) => s + (cutLength(p) * p.size.width * p.size.thickness * density) / 1e9, 0);
+    const g = parts.find((p) => p.id === `glass-${which}`)!;
+    return timber + (g.size.length * g.size.width * glassMm * GLASS_DENSITY) / 1e9;
+  };
 }
 
 /** Sashes are made in the selected species; the colour key follows it. */

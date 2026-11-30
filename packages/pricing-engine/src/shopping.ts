@@ -126,8 +126,17 @@ export function buildShoppingList(estimate: CostEstimate, packing: PackingOption
     lines.push({
       group: 'glass',
       heading: `Glass (${line.section})`,
-      items: line.parts.map((p) => ({ qty: p.qty, unit: 'pane', description: `${p.name}`, size: `${p.length} x ${p.width} x ${p.thickness} mm`, unitPrice: null, total: null })),
-      note: 'Order cut to size from a glazier; check rebate sizes before ordering.',
+      items: line.parts.map((p) => ({
+        qty: p.qty,
+        unit: p.spec && /sealed unit/.test(p.spec) ? 'unit' : 'pane',
+        description: p.spec ? `${p.name}: ${p.spec}` : p.name,
+        size: `${p.length} x ${p.width} x ${p.thickness} mm`,
+        unitPrice: null,
+        total: null,
+      })),
+      note: line.parts.some((p) => p.spec && /sealed unit/.test(p.spec))
+        ? 'Order sealed units made to size from a glazier, quoting the build-up (e.g. 4-20-4); check rebate sizes before ordering.'
+        : 'Order cut to size from a glazier; check rebate sizes before ordering.',
     });
   }
 

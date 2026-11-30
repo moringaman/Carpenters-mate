@@ -109,6 +109,7 @@ export function cutListFromModel(model: AssemblyModel): CutPart[] {
       width: p.size.width,
       thickness: p.size.thickness,
       ...(p.notes ? { notes: p.notes } : {}),
+      ...(p.spec ? { spec: p.spec } : {}),
     });
   }
   return [...lines.values()];

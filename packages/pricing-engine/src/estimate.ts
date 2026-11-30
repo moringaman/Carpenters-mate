@@ -38,7 +38,7 @@ export interface CostLine {
   material: string;
   /** Finished section or sheet thickness that was bought, e.g. "69 x 44 mm (75x50 PAR)". */
   section: string;
-  parts: { name: string; qty: number; length: number; width: number; thickness: number }[];
+  parts: { name: string; qty: number; length: number; width: number; thickness: number; spec?: string }[];
   stock: CostLineStock[];
   /** null when the line couldn't be priced. */
   total: number | null;
@@ -82,8 +82,8 @@ export function solidMaterialForSpecies(species: string | undefined): string {
   return species;
 }
 
-type PartDims = Pick<CutPart, 'name' | 'qty' | 'length' | 'width' | 'thickness'>;
-const dims = (p: CutPart): PartDims => ({ name: p.name, qty: p.qty, length: p.length, width: p.width, thickness: p.thickness });
+type PartDims = Pick<CutPart, 'name' | 'qty' | 'length' | 'width' | 'thickness' | 'spec'>;
+const dims = (p: CutPart): PartDims => ({ name: p.name, qty: p.qty, length: p.length, width: p.width, thickness: p.thickness, ...(p.spec ? { spec: p.spec } : {}) });
 
 /**
  * Smallest finished section that a part (width x thickness) can be planed
@@ -249,10 +249,11 @@ export function estimateCost(cutList: CutPart[], stock: StockItem[], options: Es
   const glass = cutList.filter((p) => p.category === 'glass');
   if (glass.length) {
     const m2 = glass.reduce((s, p) => s + (p.length * p.width * p.qty) / 1e6, 0);
+    const specs = [...new Set(glass.map((p) => p.spec).filter(Boolean))];
     lines.push({
       group: 'glass',
       material: 'Glass',
-      section: `${m2.toFixed(2)} m²`,
+      section: specs.length ? `${m2.toFixed(2)} m², ${specs.join(' + ')}` : `${m2.toFixed(2)} m²`,
       parts: glass.map(dims),
       stock: [],
       total: null,

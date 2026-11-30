@@ -13,3 +13,5 @@ export { InputError, advancedDefaults, checkInput, pickAdvanced, resolveInputs, 
 export type { InputProblem } from './inputs';
 export { JOIN_LABELS, buttJoin, dowelSize, featureAt, fixingCount, joinCorner, joinSelect, joinWording, pickJoin, pocketScrewLength, tenonJoin, throughScrewSize } from './joinery';
 export type { ButtCorner, ButtMethod, TenonSize } from './joinery';
+export { BACK_BEDDING, DEFAULT_GLAZING, GLAZING, MIN_BACK_UPSTAND, SASH_STOCK, glassOnlyThickness, glazingDescription, glazingSelect, glazingSpec, isSealedUnit, minSashThickness, sealedRebateWidth, unitThickness } from './glazing';
+export type { GlazingSpec } from './glazing';

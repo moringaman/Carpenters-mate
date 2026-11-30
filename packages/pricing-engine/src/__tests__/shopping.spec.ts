@@ -75,6 +75,23 @@ describe('buildShoppingList', () => {
     expect(sl.lines[2].items[0]).toEqual(expect.objectContaining({ qty: 4, description: 'Hinge' }));
   });
 
+  it('double-glazed box sash: lists sealed units with their build-up, and the glazing beads in the cutting plan', () => {
+    const t = new BoxSashWindow();
+    const cut = t.build(t.defaults, { glazing: 'dgu-28' }).cutList;
+    const sl = list(cut, solidMaterialForSpecies('pine'));
+    const glass = sl.lines.find((l) => l.group === 'glass')!;
+    expect(glass.heading).toMatch(/^Glass \(\d+\.\d\d m², 4-20-4 double-glazed sealed unit \(28 mm\)\)$/);
+    expect(glass.items.map((i) => [i.qty, i.unit, i.description])).toEqual([
+      [1, 'unit', 'Top sash sealed unit: 4-20-4 double-glazed sealed unit (28 mm)'],
+      [1, 'unit', 'Bottom sash sealed unit: 4-20-4 double-glazed sealed unit (28 mm)'],
+    ]);
+    expect(glass.items[0].size).toMatch(/ x 28 mm$/);
+    expect(glass.note).toMatch(/4-20-4/);
+    const cuts = sl.lines.filter((l) => l.group === 'solid').flatMap((l) => l.boards ?? []).flatMap((b) => b.cuts.map((c) => c.name));
+    expect(cuts.filter((n) => /glazing beads/.test(n))).toHaveLength(8);
+    expect(shoppingListText(sl, 'Box sash')).toMatch(/4-20-4/);
+  });
+
   it('box sash window: every solid part appears once in the cutting plan', () => {
     const t = new BoxSashWindow();
     const cut = t.build(t.defaults, { woodSpecies: 'pine' }).cutList;

@@ -108,6 +108,17 @@ export default function ResultScreen({ navigation, route }: Props) {
           >
             {part.name}
           </Text>
+          {part.spec ? (
+            <Text
+              style={{
+                fontSize: typography.fontSize.sm,
+                color: colors.text,
+                marginTop: 2,
+              }}
+            >
+              {part.spec}
+            </Text>
+          ) : null}
           {part.notes ? (
             <Text
               style={{
@@ -236,7 +247,9 @@ export default function ResultScreen({ navigation, route }: Props) {
                 marginTop: spacing.sm,
               }}
             >
-              Allow for rebate depth when ordering
+              {glass.spec
+                ? `${glass.panes ?? 1} × ${glass.spec}. Sizes already allow for the rebate and glazing clearance.`
+                : "Allow for rebate depth when ordering"}
             </Text>
           </>
         )}

@@ -10,6 +10,10 @@ const configs: [string, Record<string, number>, Record<string, string>][] = [
   ['small', { H: 900, W: 600, timberThickness: 44, boxLiningThickness: 18 }, { species: 'accoya' }],
   ['dowelled sashes', { H: 1200, W: 900, timberThickness: 44, boxLiningThickness: 18 }, { joints: 'dowel' }],
   ['screwed sashes, oak', { H: 1800, W: 1200, timberThickness: 57, boxLiningThickness: 21 }, { species: 'oak', joints: 'screw' }],
+  ['24 mm double glazed', { H: 1200, W: 900, timberThickness: 44, boxLiningThickness: 18 }, { glazing: 'dgu-24' }],
+  ['28 mm double glazed, oak, large', { H: 1800, W: 1200, timberThickness: 57, boxLiningThickness: 21 }, { species: 'oak', glazing: 'dgu-28' }],
+  ['slimline, screwed', { H: 900, W: 600, timberThickness: 44, boxLiningThickness: 18 }, { glazing: 'slim-14', joints: 'screw' }],
+  ['triple glazed, dowelled', { H: 1200, W: 900, timberThickness: 44, boxLiningThickness: 18 }, { glazing: 'triple-44', joints: 'dowel' }],
 ];
 
 function overlapVolume(a: PartInstance, b: PartInstance): number {
