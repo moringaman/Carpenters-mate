@@ -9,12 +9,21 @@ export interface CutPart {
   width: number;
   thickness: number;
   notes?: string;
+  /** What to order, when size alone doesn't say it, e.g. a sealed unit build-up. */
+  spec?: string;
 }
 
 export interface GlassResult {
   height: number;
   width: number;
+  /** Overall thickness of the glass or sealed unit. */
   thickness: number;
+  /** Order spec, e.g. "4-20-4 double-glazed sealed unit (28 mm)". */
+  spec?: string;
+  /** Total panes or units to order. */
+  panes?: number;
+  /** Every pane size, when there is more than one (glazing bars). height/width/qty as in the cut list. */
+  sizes?: { name: string; qty: number; height: number; width: number }[];
 }
 
 export interface WeightResult {

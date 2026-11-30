@@ -96,6 +96,12 @@ export interface ButtCorner {
   end: 'left' | 'right';
   /** Side of the rail (along its thickness) that pocket holes go in: +1 or -1 on that world axis. */
   hidden: 1 | -1;
+  /**
+   * Keep dowels and screws out of this much of the rail's thickness, measured
+   * from its low face (e.g. a deep glazing rebate): they go in the middle of
+   * the timber behind it. Defaults to 0 (middle of the thickness).
+   */
+  clearFront?: number;
 }
 
 /** Euler XYZ rotation (degrees) that turns a part's local +X onto the world direction `u` (unit vector). */
@@ -116,7 +122,7 @@ function cornerFrame(c: Omit<ButtCorner, 'hidden'>) {
   const dir = c.end === 'right' ? 1 : -1;
   const jx = c.end === 'right' ? rb.max[lAxis] : rb.min[lAxis];
   const postDepth = pb.max[lAxis] - pb.min[lAxis];
-  const tMid = (rb.min[tAxis] + rb.max[tAxis]) / 2;
+  const tMid = (rb.min[tAxis] + (c.clearFront ?? 0) + rb.max[tAxis]) / 2;
   // keep fixings within the part of the rail end that actually meets the post
   const w0 = Math.max(rb.min[wAxis], pb.min[wAxis]), w1 = Math.min(rb.max[wAxis], pb.max[wAxis]);
   const pt = (x: number, w: number, t: number): Vec3 => {

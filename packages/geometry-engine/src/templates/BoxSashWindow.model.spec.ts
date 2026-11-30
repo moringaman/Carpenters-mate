@@ -10,6 +10,15 @@ const configs: [string, Record<string, number>, Record<string, string>][] = [
   ['small', { H: 900, W: 600, timberThickness: 44, boxLiningThickness: 18 }, { species: 'accoya' }],
   ['dowelled sashes', { H: 1200, W: 900, timberThickness: 44, boxLiningThickness: 18 }, { joints: 'dowel' }],
   ['screwed sashes, oak', { H: 1800, W: 1200, timberThickness: 57, boxLiningThickness: 21 }, { species: 'oak', joints: 'screw' }],
+  ['24 mm double glazed', { H: 1200, W: 900, timberThickness: 44, boxLiningThickness: 18 }, { glazing: 'dgu-24' }],
+  ['28 mm double glazed, oak, large', { H: 1800, W: 1200, timberThickness: 57, boxLiningThickness: 21 }, { species: 'oak', glazing: 'dgu-28' }],
+  ['slimline, screwed', { H: 900, W: 600, timberThickness: 44, boxLiningThickness: 18 }, { glazing: 'slim-14', joints: 'screw' }],
+  ['triple glazed, dowelled', { H: 1200, W: 900, timberThickness: 44, boxLiningThickness: 18 }, { glazing: 'triple-44', joints: 'dowel' }],
+  ['Georgian 6 over 6', { H: 1800, W: 1120, timberThickness: 44, boxLiningThickness: 18 }, { pattern: '6-6' }],
+  ['Edwardian 6 over 2, screwed', { H: 1800, W: 1120, timberThickness: 44, boxLiningThickness: 18 }, { pattern: '6-2', joints: 'screw' }],
+  ['marginal, slimline, dowelled', { H: 1800, W: 1120, timberThickness: 44, boxLiningThickness: 18 }, { pattern: 'marginal', glazing: 'slim-14', joints: 'dowel' }],
+  ['6 over 6, 24 mm units (astragal bars)', { H: 1800, W: 1120, timberThickness: 44, boxLiningThickness: 18 }, { pattern: '6-6', glazing: 'dgu-24' }],
+  ['8 over 8, triple, oak', { H: 2000, W: 1200, timberThickness: 57, boxLiningThickness: 21 }, { pattern: '8-8', glazing: 'triple-36', species: 'oak' }],
 ];
 
 function overlapVolume(a: PartInstance, b: PartInstance): number {
@@ -107,7 +116,8 @@ describe.each(configs)('BoxSashWindow.model (%s)', (_label, inputs, selects) => 
   });
 
   it('mortise and tenon corners have tenons on the rails and mortises in the stiles', () => {
-    const mt = m.joints.filter((j) => j.type === 'mortise-tenon');
+    // sash corners only: glazing bars are stub-tenoned whatever the corner joint
+    const mt = m.joints.filter((j) => j.type === 'mortise-tenon' && /^(ts|bs)-rail/.test(j.parts[0]));
     if ((selects.joints ?? 'mortise-tenon') !== 'mortise-tenon') return expect(mt).toHaveLength(0);
     expect(mt).toHaveLength(8);
     for (const j of mt) {

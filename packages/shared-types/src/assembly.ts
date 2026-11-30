@@ -84,6 +84,8 @@ export interface PartInstance {
    */
   tilt?: boolean;
   notes?: string;
+  /** What to order, when size alone doesn't say it, e.g. "4-20-4 double-glazed sealed unit (28 mm)". */
+  spec?: string;
 }
 
 export type JointType =
