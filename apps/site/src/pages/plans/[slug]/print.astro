@@ -1,6 +1,7 @@
 ---
 import Base from '../../../layouts/Base.astro';
 import CutList from '../../../components/CutList.astro';
+import Glazing from '../../../components/Glazing.astro';
 import EmailForm from '../../../components/EmailForm.astro';
 import { SAMPLES, getSample, stats, viewerModel } from '../../../lib/samples';
 import { BRAND } from '../../../lib/config';
@@ -66,6 +67,7 @@ const site = Astro.site?.host ?? '';
     <section class="page">
       <h2>Cut list</h2>
       <CutList cutList={result.cutList} />
+      {result.glass?.openings && <Glazing glass={result.glass} />}
       {result.weights && (
         <p><b>Sash weights:</b> top sash {result.weights.topSashWeight.toFixed(1)} kg, bottom sash {result.weights.bottomSashWeight.toFixed(1)} kg, counterweight {result.weights.counterweightPerSide.toFixed(1)} kg per side.</p>
       )}
