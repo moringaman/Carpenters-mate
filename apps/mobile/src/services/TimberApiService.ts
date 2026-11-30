@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import type { StockItem } from '@carpenters-mate/shared-types';
+import { DEFAULT_PRICE_RATES, PriceRates } from '@carpenters-mate/pricing-engine';
 
 // Dev: the API on this machine (see apps/api/.env PORT). The Android emulator
 // reaches the host through 10.0.2.2; iOS simulator and web use localhost.
@@ -11,6 +12,7 @@ const DEV_API_URL = `http://${DEV_HOST}:3003`;
 
 const API_ROOT = process.env.EXPO_PUBLIC_API_URL?.trim() || (__DEV__ ? DEV_API_URL : '');
 const API_BASE_URL = `${API_ROOT.replace(/\/$/, '')}/timber`;
+const PRICING_URL = `${API_ROOT.replace(/\/$/, '')}/pricing`;
 
 // The API rejects requests without the x-api-key header (apps/api/.env API_KEY).
 const API_KEY = process.env.EXPO_PUBLIC_API_KEY;
@@ -22,6 +24,7 @@ interface StockRow extends TimberProduct {
   lengthMm: number | null;
   source?: string;
   fetchedAt?: string | null;
+  estimateBasis?: string | null;
 }
 
 export interface TimberProduct {
@@ -117,7 +120,23 @@ class TimberApiService {
         source: r.source ?? 'stub',
         sourceUrl: r.productUrl,
         fetchedAt: r.fetchedAt ?? null,
+        ...(r.estimateBasis ? { estimateBasis: r.estimateBasis } : {}),
       }));
+  }
+
+  /**
+   * Species multipliers and glass rates from the API. Falls back to the
+   * app's built-in copy when the API can't be reached or predates them.
+   */
+  async getPriceRates(): Promise<PriceRates> {
+    try {
+      const result = await this.fetchWithCache<{ success: boolean; data: PriceRates }>(`${PRICING_URL}/rates`);
+      const data = result.data;
+      if (!data?.species || !data?.glazing) return DEFAULT_PRICE_RATES;
+      return { ...data, source: 'api' };
+    } catch {
+      return DEFAULT_PRICE_RATES;
+    }
   }
 
   async getAllTimber(): Promise<TimberProduct[]> {

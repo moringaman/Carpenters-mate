@@ -121,9 +121,7 @@ export class TimberController {
 
   @Get(':category/price-list')
   async getPriceList(@Param('category') category: string) {
-    const timber = await this.timberService.findByCategory(
-      category as TimberCategory,
-    );
+    const timber = await this.timberService.findByCategory(category);
 
     type PriceItem = {
       type: string;

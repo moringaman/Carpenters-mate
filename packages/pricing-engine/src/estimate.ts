@@ -1,6 +1,7 @@
 import type { CutPart, StockItem } from '@carpenters-mate/shared-types';
 import { DEFAULT_PACKING, LengthPlan, PackingOptions, SheetPlan, packLengths, packSheets, round2 } from './packing';
 import { FIXINGS_SOURCE, FixingPack, fixingPack } from './fixings';
+import { ESTIMATE_SOURCE, GLAZING_RATES, GlazingRate, glazingRateFor, hasSpacerBars, panePrice } from './rates';
 
 export interface EstimateOptions {
   /** Material for sheet parts, e.g. "mdf" or "plywood". */
@@ -8,6 +9,8 @@ export interface EstimateOptions {
   /** Material for solid parts, e.g. "redwood", "whitewood", "oak". */
   solidMaterial: string;
   packing?: PackingOptions;
+  /** Glass prices per m² (from the API). Defaults to the built-in rates; [] leaves glass unpriced. */
+  glazingRates?: GlazingRate[];
 }
 
 export interface CostLineStock {
@@ -46,6 +49,8 @@ export interface CostLine {
   sourceUrl?: string | null;
   fetchedAt?: string | null;
   note?: string;
+  /** Set when the price is an estimate, not a supplier price: says how it was worked out. */
+  estimate?: string;
   /** Cutting plan: solid lines list each board bought, sheet lines each sheet. */
   boards?: BoardPlan[];
   sheets?: SheetCutPlan[];
@@ -60,6 +65,8 @@ export interface CostEstimate {
   pricesFetchedAt: string | null;
   /** True when any price used is sample (stub) data, not a real supplier price. */
   usesSamplePrices: boolean;
+  /** True when any line is priced from an estimate (a species derived from redwood, glass). */
+  usesEstimates: boolean;
 }
 
 const MATERIAL_LABELS: Record<string, string> = {
@@ -137,7 +144,8 @@ function oldest(dates: (string | null | undefined)[]): string | null {
  * - sheet parts nested onto whole sheets of the chosen material, choosing
  *   the sheet size that comes out cheapest;
  * - fixings from the join method (dowels, screws) in whole packs at a typical price;
- * - glass and other hardware listed but not priced.
+ * - glass per pane or sealed unit at an estimated rate per m², with a minimum per pane;
+ * - other hardware listed but not priced.
  */
 export function estimateCost(cutList: CutPart[], stock: StockItem[], options: EstimateOptions): CostEstimate {
   const packing = options.packing ?? DEFAULT_PACKING;
@@ -192,6 +200,9 @@ export function estimateCost(cutList: CutPart[], stock: StockItem[], options: Es
       source: first.source,
       sourceUrl: first.sourceUrl,
       fetchedAt: oldest(items.map((i) => i.fetchedAt)),
+      estimate: first.source === ESTIMATE_SOURCE
+        ? `Estimated at ${first.estimateBasis ?? 'a multiple of redwood'} prices; hardwood prices vary, so get a merchant's quote.`
+        : undefined,
       note: plan.tooLong.length
         ? `${plan.tooLong.length} piece(s) longer than the longest stock length (${Math.max(...items.map((i) => i.lengthMm)) / 1000} m): not priced`
         : undefined,
@@ -245,19 +256,32 @@ export function estimateCost(cutList: CutPart[], stock: StockItem[], options: Es
     });
   }
 
-  // ---- Glass and hardware: listed, not priced ----------------------------
+  // ---- Glass: each pane or unit at an estimated rate per m² ---------------
   const glass = cutList.filter((p) => p.category === 'glass');
   if (glass.length) {
     const m2 = glass.reduce((s, p) => s + (p.length * p.width * p.qty) / 1e6, 0);
     const specs = [...new Set(glass.map((p) => p.spec).filter(Boolean))];
+    const glazingRates = options.glazingRates ?? GLAZING_RATES;
+    const rated = glass.map((p) => ({ part: p, rate: glazingRateFor(p, glazingRates) }));
+    const allRated = rated.every((r) => r.rate);
+    const stockLines: CostLineStock[] = allRated
+      ? rated.map(({ part, rate }) => ({ name: part.spec ?? rate!.label, size: `${part.length} x ${part.width} mm`, count: part.qty, unitPrice: panePrice(part.length, part.width, rate!, hasSpacerBars(part.spec)) }))
+      : [];
+    const usedRates = [...new Set(rated.map((r) => r.rate).filter((r): r is GlazingRate => !!r))];
     lines.push({
       group: 'glass',
       material: 'Glass',
       section: specs.length ? `${m2.toFixed(2)} m², ${specs.join(' + ')}` : `${m2.toFixed(2)} m²`,
       parts: glass.map(dims),
-      stock: [],
-      total: null,
-      note: 'Glass is not priced yet: get a quote from a glazier',
+      stock: stockLines,
+      total: allRated ? round2(stockLines.reduce((s, l) => s + l.count * l.unitPrice, 0)) : null,
+      source: allRated ? ESTIMATE_SOURCE : undefined,
+      estimate: allRated
+        ? `Estimated at ${usedRates.map((r) => `£${r.perM2}/m² (min £${r.minPerPane} a ${/-/.test(r.buildUp) ? 'unit' : 'pane'})`).join(', ')}${
+          rated.some((r) => hasSpacerBars(r.part.spec) && r.rate!.barsPerUnit) ? ` + £${usedRates.find((r) => r.barsPerUnit)!.barsPerUnit} a unit for spacer bars` : ''
+        }, typical UK made-to-measure price. Get a glazier's quote before ordering.`
+        : undefined,
+      note: allRated ? undefined : 'No glass price for this spec yet: get a quote from a glazier',
     });
   }
   // fixings from the join method (dowels, screws) are bought in packs at a typical price
@@ -302,5 +326,6 @@ export function estimateCost(cutList: CutPart[], stock: StockItem[], options: Es
     unpriced: lines.filter((l) => l.total === null || l.note).length,
     pricesFetchedAt: oldest(used.map((u) => u.fetchedAt)),
     usesSamplePrices: used.some((u) => u.source === 'stub'),
+    usesEstimates: lines.some((l) => l.total !== null && !!l.estimate),
   };
 }

@@ -15,7 +15,8 @@ RUN pnpm --filter "@carpenters-mate/api..." build
 RUN pnpm --filter @carpenters-mate/api deploy --prod --legacy /out \
  && rm -rf /out/dist && cp -r apps/api/dist /out/dist \
  && test -f /out/dist/main.js \
- && test -f /out/node_modules/@carpenters-mate/shared-types/dist/index.js
+ && test -f /out/node_modules/@carpenters-mate/shared-types/dist/index.js \
+ && test -f /out/node_modules/@carpenters-mate/pricing-engine/dist/index.js
 
 FROM node:22-slim
 WORKDIR /app

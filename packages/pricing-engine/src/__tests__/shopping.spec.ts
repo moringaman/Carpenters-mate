@@ -87,6 +87,9 @@ describe('buildShoppingList', () => {
     ]);
     expect(glass.items[0].size).toMatch(/ x 28 mm$/);
     expect(glass.note).toMatch(/4-20-4/);
+    // priced per unit at the estimated sealed-unit rate
+    expect(glass.items.every((i) => i.total !== null && i.total >= 38)).toBe(true);
+    expect(glass.note).toMatch(/Estimated at £85\/m²/);
     const cuts = sl.lines.filter((l) => l.group === 'solid').flatMap((l) => l.boards ?? []).flatMap((b) => b.cuts.map((c) => c.name));
     expect(cuts.filter((n) => /glazing beads/.test(n))).toHaveLength(8);
     expect(shoppingListText(sl, 'Box sash')).toMatch(/4-20-4/);
