@@ -20,6 +20,7 @@ export const MATERIAL_COLORS: Record<string, string> = {
   iron: "#4A4A4F",
   steel: "#8A9099",
   beech: "#D9B98C",
+  plastic: "#3A3A3F",
 };
 export const colorFor = (material: string) => MATERIAL_COLORS[material] ?? "#CFC7BA";
 

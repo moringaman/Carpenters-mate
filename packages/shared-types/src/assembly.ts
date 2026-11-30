@@ -100,7 +100,9 @@ export type JointType =
   | "sash-cord"
   | "louvre-pin"
   | "staple"
-  | "groove";
+  | "groove"
+  | "runner"
+  | "clip";
 
 /**
  * How a frame or carcass corner is held together; a plan picks one per kind
