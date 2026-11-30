@@ -203,11 +203,17 @@ export default function ResultScreen({ navigation, route }: Props) {
         {activeTab === "glass" && showGlass && glass && (
           <>
             <Card variant="elevated" style={{ marginBottom: spacing.md }}>
-              {[
-                { label: "Height", value: glass.height },
-                { label: "Width", value: glass.width },
-                { label: "Thickness", value: glass.thickness },
-              ].map((row, i, arr) => (
+              {(glass.sizes
+                ? [
+                    ...glass.sizes.map((z) => ({ label: `${z.qty} × ${z.name}`, value: `${z.height} × ${z.width}` })),
+                    { label: "Thickness", value: `${glass.thickness}` },
+                  ]
+                : [
+                    { label: "Height", value: `${glass.height}` },
+                    { label: "Width", value: `${glass.width}` },
+                    { label: "Thickness", value: `${glass.thickness}` },
+                  ]
+              ).map((row, i, arr) => (
                 <View
                   key={row.label}
                   style={{
@@ -222,6 +228,8 @@ export default function ResultScreen({ navigation, route }: Props) {
                     style={{
                       fontSize: typography.fontSize.lg,
                       color: colors.textSecondary,
+                      flexShrink: 1,
+                      marginRight: spacing.sm,
                     }}
                   >
                     {row.label}
@@ -248,7 +256,7 @@ export default function ResultScreen({ navigation, route }: Props) {
               }}
             >
               {glass.spec
-                ? `${glass.panes ?? 1} × ${glass.spec}. Sizes already allow for the rebate and glazing clearance.`
+                ? `${glass.panes ?? 1} × ${glass.spec}. Sizes (height × width) already allow for the rebate and glazing clearance.`
                 : "Allow for rebate depth when ordering"}
             </Text>
           </>

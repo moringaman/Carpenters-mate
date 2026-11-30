@@ -1,5 +1,5 @@
 import { Template } from '../Template';
-import { cutLength, cutListFromModel, placePart, Orientation } from '../assembly';
+import { cutLength, cutListFromModel, placePart, Orientation, worldBox } from '../assembly';
 import {
   AssemblyModel,
   BuildResult,
@@ -18,6 +18,7 @@ import type { JoinMethod } from '@carpenters-mate/shared-types';
 import {
   BACK_BEDDING, glassOnlyThickness, glazingDescription, glazingSelect, glazingSpec, isSealedUnit,
   minSashThickness, sealedRebateWidth, unitThickness,
+  BAR_FILLET, barConstruction, barPattern, barPatternSelect, cellSizes, minBarWidth,
 } from '../glazing';
 
 /** Pocket holes would show on a sash and cut into the glazing rebate, so they are not offered. */
@@ -69,6 +70,7 @@ export class BoxSashWindow implements Template {
     { key: 'railWidth', label: 'Sash Rail Width', unit: 'mm', default: 44, min: 30, max: 150, advanced: true, hint: 'Top rail of the top sash, bottom rail of the bottom sash' },
     { key: 'meetingRailWidth', label: 'Meeting Rail Width', unit: 'mm', default: 56, min: 35, max: 120, advanced: true },
     { key: 'hornLength', label: 'Horn Length', unit: 'mm', default: 75, min: 0, max: 150, advanced: true, hint: '0 = no horns' },
+    { key: 'barWidth', label: 'Glazing Bar Width', unit: 'mm', default: 22, min: 13, max: 50, advanced: true, hint: 'Face width of glazing bars: Georgian 15-22, Regency ~13. Slimline units need 30+' },
     { key: 'tenonLength', label: 'Tenon Length', unit: 'mm', default: 38, min: 15, max: 100, advanced: true, hint: 'Mortise & tenon only; no longer than the stile width' },
     { key: 'rebateDepth', label: 'Glazing Rebate Depth', unit: 'mm', default: 12, min: 6, max: 25, advanced: true, hint: 'Sealed units need at least 14-18 mm to hide the edge seal' },
     { key: 'cillThickness', label: 'Cill Thickness', unit: 'mm', default: 70, min: 40, max: 120, advanced: true },
@@ -90,6 +92,7 @@ export class BoxSashWindow implements Template {
     },
     joinSelect('joints', 'Sash Joints', SASH_JOINS, 'mortise-tenon'),
     glazingSelect(),
+    barPatternSelect(),
   ];
   readonly defaults = {
     stileWidth: 44,
@@ -97,6 +100,7 @@ export class BoxSashWindow implements Template {
     /** Meeting rails are wider than the other rails so they seal against each other. */
     meetingRailWidth: 56,
     tenonLength: 38,
+    barWidth: 22,
     rebateDepth: 12,
     /** Glass is cut this much smaller than the rebate-to-rebate size. */
     clearance: 3,
@@ -125,14 +129,20 @@ export class BoxSashWindow implements Template {
     const topSashWeight = massOf('top');
     const bottomSashWeight = massOf('bot');
     const totalWeight = topSashWeight + bottomSashWeight;
-    const glass = model.parts.find((p) => p.id === 'glass-top')!;
+    const cutList = cutListFromModel(model);
+    const glassLines = cutList.filter((p) => p.category === 'glass');
+    const glass = model.parts.find((p) => p.category === 'glass')!;
     return {
       templateId: this.id,
       inputs,
       selects,
       defaults: { ...this.defaults, ...pickAdvanced(this.inputs, inputs) },
-      cutList: cutListFromModel(model),
-      glass: { height: glass.size.length, width: glass.size.width, thickness: glass.size.thickness, spec: glass.spec, panes: 2 },
+      cutList,
+      glass: {
+        height: glass.size.length, width: glass.size.width, thickness: glass.size.thickness, spec: glass.spec,
+        panes: glassLines.reduce((n, l) => n + l.qty, 0),
+        ...(new Set(glassLines.map((l) => `${l.length}x${l.width}`)).size > 1 ? { sizes: glassLines.map((l) => ({ name: l.name, qty: l.qty, height: l.length, width: l.width })) } : {}),
+      },
       weights: { topSashWeight, bottomSashWeight, totalWeight, counterweightPerSide: totalWeight / 2 },
     };
   }
@@ -155,6 +165,13 @@ export class BoxSashWindow implements Template {
     /** Glass/unit face, back from the sash's outside face. */
     const glassZ = g.frontCover;
     const glassSpec = glazingDescription(g);
+    // ── Glazing bars ──
+    const pat = barPattern(selects?.pattern);
+    const bars = barConstruction(g);
+    const divided = bars === 'divided';
+    const barW = divided ? Math.max(d.barWidth, minBarWidth(g)) : d.barWidth;
+    /** Glazing rebate (sight) depth on each edge of a divided bar. */
+    const rb = (barW - BAR_FILLET) / 2;
     const sw = d.stileWidth, rw = d.railWidth, tl = d.tenonLength;
     const mrW = d.meetingRailWidth;
     const join = pickJoin(selects?.joints, SASH_JOINS, 'mortise-tenon');
@@ -252,18 +269,110 @@ export class BoxSashWindow implements Template {
         notes: joinNotes(isTop ? 'Meeting rail; dovetailed in traditional work' : undefined, thickNote),
       }, [sx0 + sw, yb, z], 'XYZ');
 
-      // glass sits in the rebates, set back from the outside face for putty or a bead
-      const gW = railLen + 2 * rd - clearance;
-      const gH = hs - upperRailW - lowerRailW + 2 * rd - clearance;
       const group = isTop ? "top-sash" : "bottom-sash";
-      add({
-        id: `glass-${which}`, partSpecId: `glass-${which}`, name: `${label} ${sealed ? 'sealed unit' : 'glass'}`, category: 'glass', material: 'glass',
-        length: gH, width: gW, thickness: unitT, group, explode: s1,
-        explode2: [0, 0, (isTop ? -1 : 1) * E * 0.35], spec: glassSpec,
-        notes: !sealed ? 'Bedded in putty'
-          : beaded ? `On setting blocks, ${BACK_BEDDING} mm back bedding, held by pinned glazing beads`
-          : `On setting blocks, ${BACK_BEDDING} mm back bedding, fronted with unit-compatible putty`,
-      }, [sx0 + sw - rd + clearance / 2, yb + lowerRailW - rd + clearance / 2, z + glassZ], 'YXZ');
+      // ── Openings between the frame members and any bars ──
+      const grid = isTop ? pat.top : pat.bottom;
+      const openX0 = sx0 + sw, openW = railLen;
+      const openY0 = yb + lowerRailW, openH = hs - upperRailW - lowerRailW;
+      const margin = grid.marginal ? Math.min(110, Math.max(70, Math.round(Math.min(openW, openH) * 0.15))) : undefined;
+      const colW = cellSizes(openW, grid.cols, barW, margin);
+      const rowH = cellSizes(openH, grid.rows, barW, margin);
+      const smallest = Math.min(...colW, ...rowH);
+      if (smallest < 60) throw new InputError(colW.some((c) => c < 60) ? 'W' : 'H', `${label} is too small for ${pat.label} glazing: panes would be ${Math.floor(smallest)} mm (needs at least 60 mm)`);
+      const xs: number[] = []; // left edge of each column of openings
+      colW.reduce((x, c) => { xs.push(x); return x + c + barW; }, openX0);
+      const ys: number[] = []; // bottom edge of each row, from the bottom up
+      rowH.reduce((y, c) => { ys.push(y); return y + c + barW; }, openY0);
+
+      // ── Glazing bars: verticals run through, horizontals fit between them ──
+      const barIds: string[] = [];
+      const barJ: Joint[] = [];
+      const barSpec = specNamer();
+      const astragalOut = g.frontCover, astragalIn = T - g.frontCover - unitT;
+      const addBar = (id: string, name: string, vertical: boolean, length: number, x: number, y: number, ends: [string, string]) => {
+        const kind = vertical ? 'vertical' : 'horizontal';
+        const o: Orientation = vertical ? 'YXZ' : 'XYZ';
+        const out = (isTop ? -1 : 1) * E * 0.25;
+        if (divided) {
+          const pid = barSpec(`${spec}-bar-${vertical ? 'v' : 'h'}`, length);
+          add({
+            ...timber, id, partSpecId: pid, specName: `${label} ${kind} glazing bars`, name, length, width: barW, thickness: T, group,
+            explode: s1, explode2: [0, 0, out * 0.4],
+            features: [
+              { type: 'rebate', face: 'edge-top', dims: { length, width: rebW, depth: rb }, offset: 0, note: 'Glazing rebate, outside face' },
+              { type: 'rebate', face: 'edge-bottom', dims: { length, width: rebW, depth: rb }, offset: 0, note: 'Glazing rebate, outside face' },
+            ],
+            notes: `Ovolo or lamb's tongue moulded inside, ${BAR_FILLET} mm fillet between the rebates`,
+          }, [x, y, z], o);
+          barIds.push(id);
+          ends.forEach((m, k) => barJ.push({ id: `j-${id}-${k === 0 ? 'a' : 'b'}`, type: 'mortise-tenon', parts: [id, m], dims: { tenonLength: 12, tenonThickness: Math.round(barW / 3) } }));
+        } else {
+          // astragal bars bonded to both faces of the one unit
+          for (const [side, zz, th] of [['out', z, astragalOut], ['in', z + g.frontCover + unitT, astragalIn]] as const) {
+            const bid = `${id}-${side}`;
+            const pid = barSpec(`${spec}-bar-${vertical ? 'v' : 'h'}-${side}`, length);
+            add({
+              ...timber, id: bid, partSpecId: pid, specName: `${label} ${kind} astragal bars, ${side === 'out' ? 'outside' : 'inside'}`,
+              name: `${name} (${side === 'out' ? 'outside' : 'inside'})`, length, width: barW, thickness: th, group,
+              explode: s1, explode2: [0, 0, side === 'out' ? -Math.abs(out) : Math.abs(out)],
+              notes: 'Bonded to the glass with structural glazing tape, lined up with the spacer bars inside the unit',
+            }, [x, y, zz], o);
+            barIds.push(bid);
+            barJ.push({ id: `j-${bid}`, type: 'glazing', parts: [bid, `glass-${which}`], dims: { bonded: 1 } });
+          }
+        }
+      };
+      const vIds: string[] = [];
+      for (let c = 1; c < grid.cols; c++) {
+        const id = `${pre}-bar-v${c}`;
+        addBar(id, `${label} vertical bar ${c}`, true, openH, xs[c] - barW, openY0, [lowerId, upperId]);
+        vIds.push(id);
+      }
+      for (let r = 1; r < grid.rows; r++) {
+        for (let c = 0; c < grid.cols; c++) {
+          const left = c === 0 ? `${pre}-stile-l` : vIds[c - 1];
+          const right = c === grid.cols - 1 ? `${pre}-stile-r` : vIds[c];
+          addBar(`${pre}-bar-h${r}-${c + 1}`, `${label} horizontal bar ${r}, piece ${c + 1}`, false, colW[c], xs[c], ys[r] - barW, [left, right]);
+        }
+      }
+
+      // ── Glass: one pane per opening (divided bars) or one unit per sash ──
+      const paneIds: string[] = [];
+      const glassSpecNamer = specNamer();
+      const notes = !sealed ? 'Bedded in putty'
+        : beaded ? `On setting blocks, ${BACK_BEDDING} mm back bedding, held by pinned glazing beads`
+        : `On setting blocks, ${BACK_BEDDING} mm back bedding, fronted with unit-compatible putty`;
+      const cells = divided ? grid.cols * grid.rows : 1;
+      const addPane = (id: string, name: string, specName: string | undefined, x0: number, y0: number, w: number, h: number, specText: string) => {
+        const pw = w - clearance, ph = h - clearance;
+        add({
+          id, partSpecId: glassSpecNamer(`glass-${which}`, `${pw}x${ph}`), name, ...(specName ? { specName } : {}),
+          category: 'glass', material: 'glass', length: ph, width: pw, thickness: unitT, group, explode: s1,
+          explode2: [0, 0, (isTop ? -1 : 1) * E * 0.35], spec: specText, notes,
+        }, [x0 + clearance / 2, y0 + clearance / 2, z + glassZ], 'YXZ');
+        paneIds.push(id);
+      };
+      if (cells === 1) {
+        const specText = divided || (grid.cols === 1 && grid.rows === 1) ? glassSpec : `${glassSpec}, spacer bars to a ${grid.cols * grid.rows}-pane pattern`;
+        addPane(`glass-${which}`, `${label} ${sealed ? 'sealed unit' : 'glass'}`, undefined, openX0 - rd, openY0 - rd, openW + 2 * rd, openH + 2 * rd, specText);
+      } else {
+        for (let r = 0; r < grid.rows; r++) {
+          for (let c = 0; c < grid.cols; c++) {
+            const cl = c === 0 ? rd : rb, cr = c === grid.cols - 1 ? rd : rb;
+            const cb = r === 0 ? rd : rb, ct = r === grid.rows - 1 ? rd : rb;
+            addPane(`glass-${which}-${r + 1}-${c + 1}`, `${label} pane, row ${grid.rows - r} col ${c + 1}`, `${label} ${sealed ? 'slimline units' : 'panes'}`,
+              xs[c] - cl, ys[r] - cb, colW[c] + cl + cr, rowH[r] + cb + ct, glassSpec);
+          }
+        }
+      }
+      // each pane is glazed into every member whose rebate it sits in
+      const members = [`${pre}-stile-l`, `${pre}-stile-r`, upperId, lowerId, ...(divided ? barIds : [])].map((id) => parts.find((p) => p.id === id)!);
+      const paneJ: Joint[] = paneIds.flatMap((pid) => {
+        const pane = parts.find((p) => p.id === pid)!;
+        return members.filter((m) => overlaps(pane, m)).map((m) => ({ id: `j-${pid}-${m.id}`, type: 'glazing' as const, parts: [pid, m.id], dims: { rebateDepth: m.id.includes('-bar-') ? rb : rd } }));
+      });
+      const firstPane = parts.find((p) => p.id === paneIds[0])!;
+      const gW = firstPane.size.width, gH = firstPane.size.length;
       // glazing beads fill the front of the rebate: sides full height, top and bottom between them
       const beadIds: string[] = [];
       if (beaded) {
@@ -291,7 +400,7 @@ export class BoxSashWindow implements Template {
           }
         }
       }
-      return { yb, z, upperId, lowerId, gH, gW, fixingIds, cornerJ, beadIds };
+      return { yb, z, upperId, lowerId, gH, gW, fixingIds, cornerJ, beadIds, barIds, barJ, paneIds, paneJ };
     };
     const top = sash('top');
     const bot = sash('bot');
@@ -428,8 +537,6 @@ export class BoxSashWindow implements Template {
     // ── Joints ─────────────────────────────────────────────────────────────
     const mt = (rail: string, stile: string, railWidth: number): Joint =>
       ({ id: `j-${rail}-${stile}`, type: 'mortise-tenon', parts: [rail, stile], dims: { tenonLength: tl, tenonWidth: Math.round(railWidth * 0.75), tenonThickness: Math.round(T / 3) } });
-    const glazing = (which: 'top' | 'bot', members: string[]): Joint[] =>
-      members.map((m) => ({ id: `j-glass-${which}-${m}`, type: 'glazing', parts: [`glass-${which}`, m], dims: { rebateDepth: rd } }));
     // each bead is pinned to the member whose rebate it sits in
     const beadJ = (pre: 'ts' | 'bs', upper: string, lower: string): Joint[] => !beaded ? [] : ([
       ['l', `${pre}-stile-l`], ['r', `${pre}-stile-r`], ['t', upper], ['b', lower],
@@ -441,8 +548,8 @@ export class BoxSashWindow implements Template {
     const tsJ = isMT ? sashJoints('ts', top.upperId, top.lowerId, rw, mrW) : top.cornerJ;
     const bsJ = isMT ? sashJoints('bs', bot.upperId, bot.lowerId, mrW, rw) : bot.cornerJ;
     const glassJ = [
-      ...glazing('top', ['ts-stile-l', 'ts-stile-r', top.upperId, top.lowerId]),
-      ...glazing('bot', ['bs-stile-l', 'bs-stile-r', bot.upperId, bot.lowerId]),
+      ...top.paneJ,
+      ...bot.paneJ,
       ...beadJ('ts', top.upperId, top.lowerId),
       ...beadJ('bs', bot.upperId, bot.lowerId),
     ];
@@ -465,10 +572,16 @@ export class BoxSashWindow implements Template {
     const topCordJ = [cord('ts-stile-l', 'wt-top-l'), cord('ts-stile-r', 'wt-top-r')];
     const botCordJ = [cord('bs-stile-l', 'wt-bot-l'), cord('bs-stile-r', 'wt-bot-r')];
     const sbJ = [j('j-sb-l', 'screw', 'sb-l', 'ps-l', { gauge: 6, spacing: 300 }), j('j-sb-r', 'screw', 'sb-r', 'ps-r', { gauge: 6, spacing: 300 }), j('j-sb-head', 'screw', 'sb-head', 'head', { gauge: 6, spacing: 300 })];
-    const joints: Joint[] = [...tsJ, ...bsJ, ...glassJ, ...pocketJ, ...pulleyJ, ...frameJ, ...liningJ, ...slipJ, ...pbJ, ...topCordJ, ...botCordJ, ...sbJ];
+    const joints: Joint[] = [...tsJ, ...bsJ, ...top.barJ, ...bot.barJ, ...glassJ, ...pocketJ, ...pulleyJ, ...frameJ, ...liningJ, ...slipJ, ...pbJ, ...topCordJ, ...botCordJ, ...sbJ];
 
     // ── Build steps ────────────────────────────────────────────────────────
     const ids = (js: Joint[]) => js.map((x) => x.id);
+    const barTip = `Glazing bars are ${barW}mm wide and stub-tenoned: verticals run through, horizontals fit between them. Scribe the inside moulding where bars meet.`;
+    const nPanes = top.paneIds.length + bot.paneIds.length;
+    const hasBars = top.barIds.length + bot.barIds.length > 0;
+    const paneTip = !hasBars ? ''
+      : divided ? `${nPanes} ${sealed ? 'slimline units' : 'panes'}, each cut to its own opening. `
+      : `Order the units with spacer bars matching ${pat.label}, then bond the ${barW}mm astragal bars to both faces in line with them. `;
     const tsCorner: Vec3 = [sx0 + sw / 2, Ht - rw / 2, zTop + T / 2];
     const words = joinWording(join, { tenonLength: tl, T, postDepth: sw, railWidth: rw });
     const steps: Omit<BuildStep, 'n'>[] = [
@@ -489,27 +602,29 @@ export class BoxSashWindow implements Template {
         camera: 'detail', focus: tsCorner,
       },
       {
-        title: 'Assemble the top sash', adds: top.fixingIds, joints: ids(tsJ),
+        title: 'Assemble the top sash', adds: [...top.fixingIds, ...(divided ? top.barIds : [])], joints: [...ids(tsJ), ...(divided ? ids(top.barJ) : [])],
         dimensions: [{ from: [sx0, top.yb, zTop], to: [sx1, top.yb, zTop], label: `${Math.round(sashW)} sash width` }],
         tools: words.assembleTools,
-        tip: words.assembleTip,
+        tip: `${words.assembleTip}${divided && top.barIds.length ? ` ${barTip}` : ''}`,
         camera: 'detail', focus: tsCorner,
       },
       {
-        title: 'Assemble the bottom sash', adds: bot.fixingIds, joints: ids(bsJ),
+        title: 'Assemble the bottom sash', adds: [...bot.fixingIds, ...(divided ? bot.barIds : [])], joints: [...ids(bsJ), ...(divided ? ids(bot.barJ) : [])],
         dimensions: [{ from: [sx0, cT, zBot], to: [sx0, cT + hs, zBot], label: `${Math.round(hs)} sash height` }],
         tools: words.assembleTools,
+        ...(divided && bot.barIds.length ? { tip: barTip } : {}),
         camera: 'front',
       },
       {
-        title: 'Glaze the sashes', adds: ['glass-top', 'glass-bot', ...top.beadIds, ...bot.beadIds], joints: ids(glassJ),
+        title: 'Glaze the sashes', adds: [...top.paneIds, ...bot.paneIds, ...top.beadIds, ...bot.beadIds, ...(divided ? [] : [...top.barIds, ...bot.barIds])],
+        joints: [...ids(glassJ), ...(divided ? [] : [...ids(top.barJ), ...ids(bot.barJ)])],
         dimensions: [{ from: [sx0 + sw - rd, cT + rw, zBot], to: [sx1 - sw + rd, cT + rw, zBot], label: `${Math.round(bot.gW)} × ${Math.round(bot.gH)} ${sealed ? `${g.buildUp.join('-')} unit` : 'glass'}` }],
         tools: !sealed ? ['Glazing sprigs', 'Linseed putty', 'Putty knife']
           : beaded ? ['Setting blocks', 'Glazing tape or low-modulus sealant', 'Mitre saw', 'Pin hammer']
           : ['Setting blocks', 'Glazing tape or low-modulus sealant', 'Unit-compatible putty', 'Putty knife'],
-        tip: !sealed
+        tip: paneTip + (!sealed
           ? `Glass is cut ${clearance}mm under the rebate size. Bed it in back putty, sprig it, then front-putty.`
-          : `Order two units (${glassSpec}), ${clearance}mm under the rebate size. Seat each unit on setting blocks with ${BACK_BEDDING}mm of back bedding, then ${beaded ? `pin the ${rd} × ${g.frontCover}mm glazing beads (mitred at the corners)` : 'front-putty with a putty that is safe on the edge seal (not plain linseed)'}.`,
+          : `Order ${nPanes > 2 ? 'the' : 'two'} units (${glassSpec}), ${clearance}mm under the rebate size. Seat each unit on setting blocks with ${BACK_BEDDING}mm of back bedding, then ${beaded ? `pin the ${rd} × ${g.frontCover}mm glazing beads (mitred at the corners)` : 'front-putty with a putty that is safe on the edge seal (not plain linseed)'}.`),
         camera: 'front',
       },
       {
@@ -580,6 +695,30 @@ export class BoxSashWindow implements Template {
   }
 }
 
+/** True when two parts' boxes share some volume. */
+function overlaps(a: PartInstance, b: PartInstance): boolean {
+  const A = worldBox(a), B = worldBox(b);
+  return [0, 1, 2].every((i) => Math.min(A.max[i], B.max[i]) - Math.max(A.min[i], B.min[i]) > 0.01);
+}
+
+/**
+ * Cut-list ids for parts that share a base but may differ in size: the first
+ * size gets the base id, later sizes `base-2`, `base-3`...
+ */
+function specNamer() {
+  const seen = new Map<string, string>();
+  const count = new Map<string, number>();
+  return (base: string, size: number | string): string => {
+    const key = `${base}|${size}`;
+    if (!seen.has(key)) {
+      const n = (count.get(base) ?? 0) + 1;
+      count.set(base, n);
+      seen.set(key, n === 1 ? base : `${base}-${n}`);
+    }
+    return seen.get(key)!;
+  };
+}
+
 /** Combine part notes, skipping empty ones. */
 function joinNotes(...notes: (string | undefined)[]): string | undefined {
   const s = notes.filter(Boolean).join('. ');
@@ -595,8 +734,10 @@ function sashMass(parts: PartInstance[], density: number, glassMm: number) {
     const timber = parts
       .filter((p) => p.partSpecId.startsWith(`sash-${which}`))
       .reduce((s, p) => s + (cutLength(p) * p.size.width * p.size.thickness * density) / 1e9, 0);
-    const g = parts.find((p) => p.id === `glass-${which}`)!;
-    return timber + (g.size.length * g.size.width * glassMm * GLASS_DENSITY) / 1e9;
+    const glass = parts
+      .filter((p) => p.category === 'glass' && p.partSpecId.startsWith(`glass-${which}`))
+      .reduce((s, p) => s + (p.size.length * p.size.width * glassMm * GLASS_DENSITY) / 1e9, 0);
+    return timber + glass;
   };
 }
 

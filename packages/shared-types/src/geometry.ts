@@ -20,8 +20,10 @@ export interface GlassResult {
   thickness: number;
   /** Order spec, e.g. "4-20-4 double-glazed sealed unit (28 mm)". */
   spec?: string;
-  /** Panes per sash: one for each sash of a box sash. */
+  /** Total panes or units to order. */
   panes?: number;
+  /** Every pane size, when there is more than one (glazing bars). height/width/qty as in the cut list. */
+  sizes?: { name: string; qty: number; height: number; width: number }[];
 }
 
 export interface WeightResult {

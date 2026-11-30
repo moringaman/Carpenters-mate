@@ -82,3 +82,67 @@ export function minSashThickness(g: GlazingSpec): number {
 export function glazingSelect(key = 'glazing', label = 'Glazing'): TemplateSelect {
   return { key, label, options: GLAZING.map(({ value, label }) => ({ value, label })), default: DEFAULT_GLAZING };
 }
+
+/** Panes across (cols) and down (rows) one sash; `marginal` adds narrow margin panes round a large centre. */
+export interface SashGrid {
+  cols: number;
+  rows: number;
+  marginal?: boolean;
+}
+
+export interface BarPattern {
+  value: string;
+  label: string;
+  top: SashGrid;
+  bottom: SashGrid;
+}
+
+const g = (cols: number, rows: number): SashGrid => ({ cols, rows });
+
+/** Period glazing-bar patterns, written top sash over bottom sash. */
+export const BAR_PATTERNS: BarPattern[] = [
+  { value: '1-1', label: '1 over 1', top: g(1, 1), bottom: g(1, 1) },
+  { value: '2-2', label: '2 over 2 (Victorian)', top: g(2, 1), bottom: g(2, 1) },
+  { value: '4-4', label: '4 over 4', top: g(2, 2), bottom: g(2, 2) },
+  { value: '6-6', label: '6 over 6 (Georgian)', top: g(3, 2), bottom: g(3, 2) },
+  { value: '8-8', label: '8 over 8', top: g(4, 2), bottom: g(4, 2) },
+  { value: '6-1', label: '6 over 1', top: g(3, 2), bottom: g(1, 1) },
+  { value: '6-2', label: '6 over 2 (Edwardian)', top: g(3, 2), bottom: g(2, 1) },
+  { value: 'marginal', label: 'Marginal (Regency)', top: { cols: 3, rows: 3, marginal: true }, bottom: { cols: 3, rows: 3, marginal: true } },
+];
+
+export const DEFAULT_BAR_PATTERN = '1-1';
+
+export function barPattern(value?: string): BarPattern {
+  return BAR_PATTERNS.find((p) => p.value === value) ?? BAR_PATTERNS.find((p) => p.value === DEFAULT_BAR_PATTERN)!;
+}
+
+export function barPatternSelect(key = 'pattern', label = 'Glazing Bars'): TemplateSelect {
+  return { key, label, options: BAR_PATTERNS.map(({ value, label }) => ({ value, label })), default: DEFAULT_BAR_PATTERN };
+}
+
+/**
+ * How bars are made for a glazing choice. Single glass and putty-fronted slimline
+ * units are truly divided: rebated bars with a pane or small unit in each opening.
+ * Beaded double and triple units are too thick for that, so the sash takes one
+ * unit with spacer bars inside it, and timber astragal bars bonded to both faces.
+ */
+export const barConstruction = (gs: GlazingSpec): 'divided' | 'astragal' => (gs.retention === 'bead' ? 'astragal' : 'divided');
+
+/** Narrowest true-divided bar that still covers a slimline unit's edge seal (12 mm each side + 6 mm fillet). */
+export const minBarWidth = (gs: GlazingSpec): number => (isSealedUnit(gs) && barConstruction(gs) === 'divided' ? 30 : 0);
+
+/** Fillet left between the two glazing rebates of a divided bar, mm. */
+export const BAR_FILLET = 6;
+
+/**
+ * Sight sizes of the openings along one direction: `span` split into `n`
+ * openings by `n - 1` bars of `bar` width. Marginal layouts keep the outer
+ * two as narrow margins of `margin`.
+ */
+export function cellSizes(span: number, n: number, bar: number, margin?: number): number[] {
+  if (n === 1) return [span];
+  if (margin !== undefined && n === 3) return [margin, span - 2 * margin - 2 * bar, margin];
+  const c = (span - (n - 1) * bar) / n;
+  return Array.from({ length: n }, () => c);
+}
