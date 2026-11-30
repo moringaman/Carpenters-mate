@@ -13,6 +13,8 @@ interface ShoppingListCardProps {
   /** Design name for the shared list, e.g. "Box Sash Window". */
   title: string;
   materials: Materials;
+  /** Inside another panel (the 3D view): no card background of its own. */
+  embedded?: boolean;
 }
 
 const GROUP_TITLES: Record<ShoppingLine['group'], string> = {
@@ -153,7 +155,7 @@ function LineCard({ line, ticked, onTick }: { line: ShoppingLine; ticked: Set<st
  * by size, glass panes and hardware, each with a cutting plan, and a share
  * button that sends the list as text (checkboxes and all).
  */
-export default function ShoppingListCard({ cutList, title, materials }: ShoppingListCardProps) {
+export default function ShoppingListCard({ cutList, title, materials, embedded }: ShoppingListCardProps) {
   const { estimate, isLoading, error, offlineSince, reload } = usePricing(cutList, materials.sheet, materials.solid);
   // Without prices (API down) still plan the cuts on common stock sizes.
   const list = useMemo(() => {
@@ -180,7 +182,7 @@ export default function ShoppingListCard({ cutList, title, materials }: Shopping
   };
 
   return (
-    <View style={styles.container}>
+    <View style={embedded ? styles.embedded : styles.container}>
       <View style={styles.titleRow}>
         <Text style={styles.title}>Shopping List</Text>
         <TouchableOpacity style={[styles.shareButton, !list && { opacity: 0.5 }]} onPress={share} disabled={!list}>
@@ -244,6 +246,7 @@ const styles = StyleSheet.create({
     borderColor: colors.glassBorder,
     ...shadows.card,
   },
+  embedded: { marginBottom: 20 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, gap: 12 },
   title: { fontSize: 24, fontWeight: '800', fontStyle: 'italic', color: colors.text, letterSpacing: -0.3 },
   shareButton: {

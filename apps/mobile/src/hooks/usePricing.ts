@@ -44,6 +44,24 @@ async function loadPrices(): Promise<PriceCache> {
   return { stock: withSpeciesEstimates([...supplier, ...estimated].flat(), rates), rates, savedAt: new Date().toISOString() };
 }
 
+/** Prices loaded this app session, shared by every screen and tab that prices a cut list. */
+const SHARED_MAX_AGE_MS = 10 * 60 * 1000;
+let shared: { promise: Promise<PriceCache>; value?: PriceCache; at: number } | null = null;
+
+function sharedPrices(force: boolean): Promise<PriceCache> {
+  if (force || !shared || Date.now() - shared.at > SHARED_MAX_AGE_MS) {
+    const entry: NonNullable<typeof shared> = { promise: loadPrices(), at: Date.now() };
+    entry.promise.then((v) => { entry.value = v; }, () => { if (shared === entry) shared = null; });
+    shared = entry;
+  }
+  return shared.promise;
+}
+
+/** Prices already loaded this session (fresh), so a new tab can show them at once. */
+function loadedPrices(): PriceCache | undefined {
+  return shared && Date.now() - shared.at <= SHARED_MAX_AGE_MS ? shared.value : undefined;
+}
+
 async function readCache(): Promise<PriceCache | null> {
   try {
     const raw = await AsyncStorage.getItem(CACHE_KEY);
@@ -54,19 +72,26 @@ async function readCache(): Promise<PriceCache | null> {
 }
 
 /**
- * Loads buyable stock and estimate rates from the API once, then prices the
+ * Loads buyable stock and estimate rates from the API (once per session,
+ * shared between screens, refreshed after 10 minutes), then prices the
  * cut list for the chosen sheet and solid materials (recomputed locally when
  * they change). Offline, it uses the last prices loaded, or failing that the
  * built-in glass rates with no timber prices.
  */
 export function usePricing(cutList: CutPart[], sheetMaterial: string, solidMaterial: string) {
-  const [state, setState] = useState<StockState>({ stock: [], rates: DEFAULT_PRICE_RATES, isLoading: true, error: null, offlineSince: null });
+  const [state, setState] = useState<StockState>(() => {
+    const loaded = loadedPrices();
+    return loaded
+      ? { stock: loaded.stock, rates: loaded.rates, isLoading: false, error: null, offlineSince: null }
+      : { stock: [], rates: DEFAULT_PRICE_RATES, isLoading: true, error: null, offlineSince: null };
+  });
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    if (reloadKey === 0 && loadedPrices()) return;
     setState((s) => ({ ...s, isLoading: true, error: null }));
-    loadPrices()
+    sharedPrices(reloadKey > 0)
       .then((prices) => {
         if (cancelled) return;
         setState({ stock: prices.stock, rates: prices.rates, isLoading: false, error: null, offlineSince: null });
