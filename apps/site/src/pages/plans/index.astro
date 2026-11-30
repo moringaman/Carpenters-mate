@@ -1,0 +1,15 @@
+---
+import Base from '../../layouts/Base.astro';
+import PlanCard from '../../components/PlanCard.astro';
+import { SAMPLES } from '../../lib/samples';
+---
+<Base title="Free joinery plans with 3D models and cut lists" description="Free fixed-size joinery plans: kitchen base unit, Georgian box sash window, 4-panel door, bookcase, cabinet and plantation shutters. 3D model, cut list and printable plan.">
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">Free plans</div>
+      <h1>Free joinery plans, <b>in 3D</b></h1>
+      <p class="lead">Each plan is drawn at a common UK size, with an interactive 3D model, the full cut list and a printable step-by-step guide. Need it to fit your opening? The app does any size.</p>
+      <div class="grid grid-3" style="margin-top:26px">{SAMPLES.map((s) => <PlanCard sample={s} />)}</div>
+    </div>
+  </section>
+</Base>

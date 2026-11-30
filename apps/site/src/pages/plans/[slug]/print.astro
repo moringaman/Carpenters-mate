@@ -1,0 +1,185 @@
+---
+import Base from '../../../layouts/Base.astro';
+import CutList from '../../../components/CutList.astro';
+import EmailForm from '../../../components/EmailForm.astro';
+import { SAMPLES, getSample, stats, viewerModel } from '../../../lib/samples';
+import { BRAND } from '../../../lib/config';
+import { mm } from '../../../lib/format';
+
+export function getStaticPaths() {
+  return SAMPLES.map((s) => ({ params: { slug: s.slug } }));
+}
+
+const s = getSample(Astro.params.slug!);
+const st = stats(s);
+const { model, result } = s;
+const shown = s.template.inputs.filter((i) => !i.advanced && s.inputs[i.key] !== undefined);
+const selects = (s.template.selects ?? [])
+  .map((sel) => ({ label: sel.label, value: sel.options.find((o) => o.value === s.selects[sel.key])?.label }))
+  .filter((x) => x.value);
+const json = JSON.stringify(viewerModel(model)).replace(/</g, '\\u003c');
+const site = Astro.site?.host ?? '';
+---
+<Base title={`${s.title} plan (printable)`} description={s.summary} noindex bare>
+  <div class="toolbar no-print">
+    <a href={`/plans/${s.slug}/`}>← Back to the 3D plan</a>
+    <button class="btn btn-primary" type="button" onclick="window.print()">Print or save as PDF</button>
+  </div>
+
+  <div class="gate no-print" hidden>
+    <div class="card">
+      <h2>Get the printable <b>{s.title}</b> plan</h2>
+      <p class="muted">Enter your email and the plan opens here, ready to print or save as a PDF.</p>
+      <EmailForm plan={s.slug} source={`print-${s.slug}`} cta="Open the plan" next={`/plans/${s.slug}/print/`} />
+    </div>
+  </div>
+
+  <article class="doc" data-json={json}>
+    <header class="page cover">
+      <div class="brand"><span class="logo-mark">CM</span><b>{BRAND.name}</b><span class="muted">Free sample plan</span></div>
+      <h1>{s.title}</h1>
+      <p class="size">{s.sizeLabel}{s.sizeNote && <span> · {s.sizeNote}</span>}</p>
+      <p>{s.intro}</p>
+      <div class="figs">
+        <figure class="big"><img data-shot="iso" alt="3D view" /><figcaption>3D view</figcaption></figure>
+        <figure><img data-shot="explode" alt="Exploded view" /><figcaption>Exploded view</figcaption></figure>
+        <figure><img data-shot="front" alt="Front view" /><figcaption>Front</figcaption></figure>
+      </div>
+      <div class="facts">
+        <table>
+          <tbody>
+            {shown.map((i) => <tr><td>{i.label}</td><td class="num">{mm(s.inputs[i.key])} {i.unit === 'qty' ? '' : i.unit}</td></tr>)}
+            {selects.map((x) => <tr><td>{x.label}</td><td class="num">{x.value}</td></tr>)}
+          </tbody>
+        </table>
+        <table>
+          <tbody>
+            <tr><td>Overall (W × H × D)</td><td class="num">{mm(model.overall.width)} × {mm(model.overall.height)} × {mm(model.overall.depth)} mm</td></tr>
+            <tr><td>Pieces to cut</td><td class="num">{st.pieces}</td></tr>
+            <tr><td>Build steps</td><td class="num">{st.steps}</td></tr>
+            <tr><td>Skill level</td><td class="num">{s.skill}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </header>
+
+    <section class="page">
+      <h2>Cut list</h2>
+      <CutList cutList={result.cutList} />
+      {result.weights && (
+        <p><b>Sash weights:</b> top sash {result.weights.topSashWeight.toFixed(1)} kg, bottom sash {result.weights.bottomSashWeight.toFixed(1)} kg, counterweight {result.weights.counterweightPerSide.toFixed(1)} kg per side.</p>
+      )}
+    </section>
+
+    <section class="page">
+      <h2>Tools</h2>
+      <ul class="cols">{st.tools.map((t) => <li>☐ {t}</li>)}</ul>
+      {model.beforeYouStart && model.beforeYouStart.length > 0 && (
+        <>
+          <h2>Before you start</h2>
+          <ul>{model.beforeYouStart.map((t) => <li>{t}</li>)}</ul>
+        </>
+      )}
+    </section>
+
+    <section class="page">
+      <h2>Build steps</h2>
+      {model.steps.map((x) => (
+        <div class="step">
+          <h3><span class="n">{x.n}</span>{x.title}</h3>
+          {x.guide?.why && <p class="why">{x.guide.why}</p>}
+          {x.guide?.how && x.guide.how.length > 0 && <ol>{x.guide.how.map((h) => <li>{h}</li>)}</ol>}
+          {!x.guide && x.tip && <p>{x.tip}</p>}
+          <div class="extras">
+            {x.guide?.markingOut && <div><b>Marking out</b><ul>{x.guide.markingOut.map((h) => <li>{h}</li>)}</ul></div>}
+            {x.guide?.checks && <div><b>Check</b><ul>{x.guide.checks.map((h) => <li>{h}</li>)}</ul></div>}
+            {x.guide?.safety && <div><b>Safety</b><ul>{x.guide.safety.map((h) => <li>{h}</li>)}</ul></div>}
+            {x.guide?.mistakes && <div><b>Common mistakes</b><ul>{x.guide.mistakes.map((h) => <li>{h}</li>)}</ul></div>}
+          </div>
+          {x.tools.length > 0 && <p class="tools">Tools: {x.tools.join(', ')}</p>}
+        </div>
+      ))}
+    </section>
+
+    <footer class="page end">
+      <h2>Need a different size?</h2>
+      <p>This plan is fixed at {s.sizeLabel}. The {BRAND.name} app rebuilds the 3D model, cut list, steps and costs to any size you type in.{site && <> Get it at <b>{site}</b>.</>}</p>
+      <p class="small muted">Plans are a guide. Check every size against your own work before you cut. Work safely and wear the right protection.</p>
+    </footer>
+  </article>
+  <div class="offscreen" aria-hidden="true"></div>
+</Base>
+
+<style is:global>
+  @page { size: A4; margin: 14mm 12mm; }
+  body { background: #fff !important; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; max-width: 210mm; margin: 0 auto; padding: 16px; gap: 10px; }
+  .doc { max-width: 210mm; margin: 0 auto 60px; padding: 0 16px; font-size: 10.5pt; }
+  .doc h1 { font-size: 26pt; font-weight: 800; margin: 6px 0; }
+  .doc h2 { font-size: 15pt; font-weight: 800; border-bottom: 2px solid var(--orange); padding-bottom: 4px; margin: 18px 0 10px; }
+  .doc h3 { font-size: 11pt; }
+  .doc table { font-size: 9.5pt; }
+  .doc th, .doc td { padding: 5px 6px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 10pt; }
+  .brand .logo-mark { width: 30px; height: 30px; font-size: 9pt; }
+  .size { font-weight: 700; color: var(--orange-700); }
+  .figs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+  .figs .big { grid-column: 1 / -1; }
+  figure { margin: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #f7f4f0; }
+  figure img { width: 100%; aspect-ratio: 16 / 11; object-fit: cover; }
+  .figs .big img { aspect-ratio: 16 / 11; max-height: 120mm; object-fit: contain; background: #f7f4f0; }
+  figcaption { font-size: 8.5pt; color: var(--text-2); padding: 4px 8px; background: #fff; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; break-inside: avoid; }
+  .cols { columns: 2; padding-left: 0; list-style: none; }
+  .step { break-inside: avoid; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .step h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+  .step .n { width: 22px; height: 22px; border-radius: 50%; background: var(--orange); color: #fff; display: inline-grid; place-items: center; font-size: 9pt; flex: 0 0 22px; }
+  .step .why { color: var(--text-2); font-style: italic; margin-bottom: 4px; }
+  .step ol, .step ul { margin: 2px 0 4px; padding-left: 18px; }
+  .extras { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; font-size: 9pt; }
+  .tools { font-size: 8.5pt; color: var(--text-3); margin: 2px 0 0; }
+  .end { border-top: 2px solid var(--orange); margin-top: 20px; }
+  .gate { position: fixed; inset: 0; z-index: 50; background: rgba(30, 26, 23, 0.45); display: grid; place-items: center; padding: 16px; backdrop-filter: blur(4px); }
+  .gate[hidden] { display: none; }
+  .gate .card { background: #fff; max-width: 520px; }
+  .offscreen { position: fixed; left: -10000px; top: 0; width: 1280px; height: 880px; }
+  @media (max-width: 640px) { .facts, .extras { grid-template-columns: 1fr; } }
+  @media print {
+    .no-print { display: none !important; }
+    .doc { padding: 0; margin: 0; max-width: none; }
+    .page { break-before: page; }
+    .cover { break-before: auto; }
+    .figs .big img { max-height: 78mm; }
+    .figs figure:not(.big) img { max-height: 44mm; object-fit: contain; }
+    .doc .cover p { margin-bottom: 6px; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+
+<script>
+  import type { ViewerModel } from '../../../lib/samples';
+
+  // Soft gate: ask for an email once, unless ?unlocked is in the URL (handy for links in emails).
+  let signedUp = false;
+  try { signedUp = localStorage.getItem('cm-signed-up') === '1'; } catch { /* private mode */ }
+  if (!signedUp && !new URLSearchParams(location.search).has('unlocked')) {
+    document.querySelector<HTMLElement>('.gate')!.hidden = false;
+  }
+
+  // Render the drawings from the same model the 3D viewer uses.
+  const doc = document.querySelector<HTMLElement>('.doc')!;
+  const model = JSON.parse(doc.dataset.json!) as ViewerModel;
+  const box = document.querySelector<HTMLElement>('.offscreen')!;
+  import('../../../viewer/viewer').then(({ AssemblyViewer }) => {
+    let v: InstanceType<typeof AssemblyViewer>;
+    try {
+      v = new AssemblyViewer(box, model, { preserveDrawingBuffer: true, interactive: false, background: '#F7F4F0' });
+    } catch { return; }
+    const shot = (name: string) => { const img = doc.querySelector<HTMLImageElement>(`[data-shot="${name}"]`); if (img) img.src = v.snapshot(); };
+    v.setPreset('iso', false); shot('iso');
+    v.setPreset('front', false); shot('front');
+    v.setExplode(0.6); v.setPreset('iso', false); shot('explode');
+    v.dispose();
+    document.body.dataset.ready = '1';
+  });
+</script>

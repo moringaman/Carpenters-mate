@@ -1,0 +1,77 @@
+---
+import { LINKS } from '../lib/config';
+
+interface Props {
+  /** Plan slug the signup is for; the form then sends people to the printable plan. */
+  plan?: string;
+  source: string;
+  cta?: string;
+  /** Where to go after signing up (default: the plan's printable page, or stay put). */
+  next?: string;
+}
+const { plan, source, cta = 'Email me the plan', next = plan ? `/plans/${plan}/print/` : '' } = Astro.props;
+---
+<form class="email-form" data-endpoint={LINKS.signupEndpoint} data-plan={plan ?? ''} data-source={source} data-next={next} novalidate>
+  <div class="row">
+    <label class="sr-only" for={`email-${source}`}>Email address</label>
+    <input id={`email-${source}`} type="email" name="email" autocomplete="email" placeholder="you@example.co.uk" required />
+    <button class="btn btn-primary" type="submit">{cta}</button>
+  </div>
+  <label class="check">
+    <input type="checkbox" name="consent" />
+    <span>Send me new free plans and launch news. Optional; unsubscribe any time. See our <a href="/privacy/">privacy notice</a>.</span>
+  </label>
+  <p class="status small" role="status" aria-live="polite"></p>
+</form>
+<style>
+  .email-form { display: grid; gap: 10px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row input { flex: 1 1 220px; }
+  .row .btn { flex: 0 0 auto; }
+  .status { margin: 0; min-height: 1.2em; }
+  .status.error { color: #c9472f; }
+  .status.ok { color: var(--success); }
+</style>
+<script>
+  const KEY = 'cm-signed-up';
+  document.querySelectorAll<HTMLFormElement>('form.email-form').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const status = form.querySelector<HTMLElement>('.status')!;
+      const email = (form.elements.namedItem('email') as HTMLInputElement).value.trim();
+      const consent = (form.elements.namedItem('consent') as HTMLInputElement).checked;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        status.className = 'status small error';
+        status.textContent = 'Please enter a valid email address.';
+        return;
+      }
+      const { endpoint, plan, source, next } = form.dataset;
+      const button = form.querySelector('button')!;
+      button.disabled = true;
+      status.className = 'status small';
+      status.textContent = 'Sending…';
+      try {
+        if (endpoint) {
+          // PLACEHOLDER: any JSON form/newsletter endpoint (see .env.example).
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ email, plan, consent, source }),
+          });
+          if (!res.ok) throw new Error(String(res.status));
+        } else {
+          console.info('[signup] PUBLIC_SIGNUP_ENDPOINT is not set; nothing was sent.', { email, plan, consent, source });
+        }
+        try { localStorage.setItem(KEY, '1'); } catch { /* private mode */ }
+        status.className = 'status small ok';
+        status.textContent = next ? 'Thanks! Opening your printable plan…' : 'Thanks! You are on the list.';
+        if (next) setTimeout(() => (location.href = next), 600);
+      } catch {
+        status.className = 'status small error';
+        status.textContent = 'Sorry, that did not go through. Please try again.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+</script>
