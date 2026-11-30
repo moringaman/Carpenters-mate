@@ -2,7 +2,7 @@ import type { CutPart, StockItem } from '@carpenters-mate/shared-types';
 import { BoxSashWindow, Cabinet } from '@carpenters-mate/geometry-engine';
 import { estimateCost, solidMaterialForSpecies } from '../estimate';
 import { packLengths, packSheets } from '../packing';
-import { buildShoppingList, shoppingListText } from '../shopping';
+import { COMMON_STOCK_LENGTHS, buildShoppingList, nominalSection, shoppingListText } from '../shopping';
 import savoy from './fixtures/savoy-stock.json';
 
 const stock = savoy as StockItem[];
@@ -36,6 +36,28 @@ describe('cutting plans from packing', () => {
   });
 });
 
+it('common stock lengths run 1.8 m to 6.0 m in 300 mm steps', () => {
+  expect(COMMON_STOCK_LENGTHS[0]).toBe(1800);
+  expect(COMMON_STOCK_LENGTHS[COMMON_STOCK_LENGTHS.length - 1]).toBe(6000);
+});
+
+describe('nominalSection', () => {
+  it('matches Savoy PAR finished sizes', () => {
+    expect(nominalSection(69, 44)).toEqual({ width: 75, thickness: 50, parWidth: 69, parThickness: 44 });
+    expect(nominalSection(144, 20)).toEqual(expect.objectContaining({ width: 150, thickness: 25 }));
+    expect(nominalSection(44, 12)).toEqual(expect.objectContaining({ width: 50, thickness: 16 }));
+  });
+
+  it('works either way round and picks the smallest section', () => {
+    expect(nominalSection(40, 65)).toEqual(expect.objectContaining({ width: 75, thickness: 50 }));
+    expect(nominalSection(32, 32)).toEqual(expect.objectContaining({ width: 38, thickness: 38 }));
+  });
+
+  it('returns null past the widest standard board', () => {
+    expect(nominalSection(400, 20)).toBeNull();
+  });
+});
+
 describe('buildShoppingList', () => {
   it('lists priced boards with a cutting plan naming each part', () => {
     const sl = list([part({ name: 'Stile', qty: 2, length: 1500 }), part({ name: 'Rail', qty: 2, length: 600 })]);
@@ -56,6 +78,7 @@ describe('buildShoppingList', () => {
     expect(solid.items).toEqual([expect.objectContaining({ qty: 1, size: '4.2 m' })]);
     expect(solid.note).toMatch(/No prices for Oak/);
     expect(sl.unpriced).toBe(1);
+    expect(solid.heading).toBe('Oak 50 x 38 nominal, planed to 44 x 32 mm');
   });
 
   it('lays sheet parts out on the sheets bought', () => {
@@ -103,7 +126,11 @@ describe('buildShoppingList', () => {
     const wanted = cut.filter((p) => p.category === 'solid').reduce((s, p) => s + p.qty, 0);
     expect(planned).toBe(wanted);
     // the 218 x 70 sill has no redwood PAR section: still planned, unpriced, with the reason
-    expect(sl.lines.find((l) => /planed to 218 x 70/.test(l.heading))!.note).toMatch(/No Redwood \(pine\) PAR section/);
+    const sill = sl.lines.find((l) => /planed to 218 x 70/.test(l.heading))!;
+    expect(sill.note).toMatch(/No Redwood \(pine\) PAR section/);
+    // 225 planes to 219, 75 only to 69, so the next thickness up
+    expect(sill.heading).toMatch(/225 x 100 nominal/);
+    expect(sill.note).toMatch(/Buy 225 x 100 nominal \(about 219 x 94 PAR\)/);
   });
 
   it('shares as plain text with checkboxes and the cutting plan', () => {

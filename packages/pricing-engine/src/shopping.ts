@@ -2,10 +2,47 @@ import { BoardPlan, CostEstimate, CostLine, SheetCutPlan, boardPlans, sheetPlans
 import { DEFAULT_PACKING, PackingOptions, packLengths, packSheets, round2 } from './packing';
 
 /**
- * Common UK stock lengths for PAR / sawn timber (1.8 m to 5.4 m in 300 mm
+ * Common UK stock lengths for PAR / sawn timber (1.8 m to 6.0 m in 300 mm
  * steps). Used to plan boards for species we have no supplier prices for.
  */
-export const COMMON_STOCK_LENGTHS = Array.from({ length: 13 }, (_, i) => 1800 + i * 300);
+export const COMMON_STOCK_LENGTHS = Array.from({ length: 15 }, (_, i) => 1800 + i * 300);
+
+/** Standard UK nominal (sawn) thicknesses and widths, mm. */
+export const NOMINAL_THICKNESSES = [16, 19, 22, 25, 32, 38, 44, 50, 63, 75, 100];
+export const NOMINAL_WIDTHS = [25, 32, 38, 50, 63, 75, 100, 125, 150, 175, 200, 225, 250, 300];
+
+/**
+ * Typical finished size of a nominal dimension once planed all round:
+ * about 6 mm off from 32 mm up (75 -> 69, 50 -> 44), 5 mm off 25 mm, 4 mm off thinner.
+ */
+export function parSize(nominal: number): number {
+  return nominal < 25 ? nominal - 4 : nominal === 25 ? 20 : nominal - 6;
+}
+
+export interface NominalSection {
+  /** Nominal width x thickness, mm. */
+  width: number;
+  thickness: number;
+  /** Typical PAR finished size. */
+  parWidth: number;
+  parThickness: number;
+}
+
+/**
+ * Smallest standard nominal section that planes to at least width x
+ * thickness (either way round), or null when nothing standard is big enough.
+ */
+export function nominalSection(width: number, thickness: number): NominalSection | null {
+  const [big, small] = [Math.max(width, thickness), Math.min(width, thickness)];
+  let best: NominalSection | null = null;
+  for (const w of NOMINAL_WIDTHS) {
+    for (const t of [...NOMINAL_THICKNESSES, ...NOMINAL_WIDTHS].filter((n, i, a) => n <= w && a.indexOf(n) === i)) {
+      if (parSize(w) < big || parSize(t) < small) continue;
+      if (!best || w * t < best.width * best.thickness) best = { width: w, thickness: t, parWidth: parSize(w), parThickness: parSize(t) };
+    }
+  }
+  return best;
+}
 /** Standard full sheet, used when we have no sheet prices. */
 export const COMMON_SHEET = { length: 2440, width: 1220 };
 
@@ -79,7 +116,11 @@ export function buildShoppingList(estimate: CostEstimate, packing: PackingOption
     const plan = packLengths(pieces.map((p) => p.length), COMMON_STOCK_LENGTHS.map((l) => ({ lengthMm: l, price: l })), packing);
     const counts = new Map<number, number>();
     for (const l of plan.lengths) counts.set(l.stock.lengthMm, (counts.get(l.stock.lengthMm) ?? 0) + 1);
-    const description = `${material}, planed to ${section}`;
+    const [w, t] = (section.match(/\d+(\.\d+)?/g) ?? []).map(Number);
+    const nominal = w && t ? nominalSection(w, t) : null;
+    const description = nominal
+      ? `${material} ${nominal.width} x ${nominal.thickness} nominal, planed to ${section}`
+      : `${material}, planed to ${section}`;
     lines.push({
       group: 'solid',
       heading: description,
@@ -88,8 +129,11 @@ export function buildShoppingList(estimate: CostEstimate, packing: PackingOption
         .map(([len, count]): ShoppingItem => ({ qty: count, unit: 'length', description, size: `${(len / 1000).toFixed(1)} m`, unitPrice: null, total: null })),
       boards: boardPlans(plan, pieces),
       note: [
-        `${reason ?? `No prices for ${material}`}: planned on common lengths. Buy a section that planes to ${section}.`,
-        plan.tooLong.length ? `${plan.tooLong.length} piece(s) longer than 5.4 m need a special order or a joint.` : '',
+        `${reason ?? `No prices for ${material}`}: planned on common lengths.`,
+        nominal
+          ? `Buy ${nominal.width} x ${nominal.thickness} nominal (about ${nominal.parWidth} x ${nominal.parThickness} PAR) and plane to ${section}.`
+          : `Wider or thicker than standard sections: glue up from narrower boards or order a special size.`,
+        plan.tooLong.length ? `${plan.tooLong.length} piece(s) longer than ${Math.max(...COMMON_STOCK_LENGTHS) / 1000} m need a special order or a joint.` : '',
       ].filter(Boolean).join(' '),
     });
   }
