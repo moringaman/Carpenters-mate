@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
-import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
+import { BoxSashWindow, Bookcase, Cabinet, KitchenBaseUnit, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
 import { BaseTemplate } from "../types";
 import { colors, gradients, radii, shadows } from "../theme";
@@ -29,7 +29,7 @@ type Props = {
 };
 
 // Template metadata comes straight from the geometry engine (single source of truth).
-const templates: BaseTemplate[] = ([new BoxSashWindow(), new Bookcase(), new Cabinet(), new PanelDoor(), new PlantationShutter()] as Template[]).map(
+const templates: BaseTemplate[] = ([new BoxSashWindow(), new Bookcase(), new Cabinet(), new KitchenBaseUnit(), new PanelDoor(), new PlantationShutter()] as Template[]).map(
   ({ id, name, description, inputs, selects, defaults }) => ({ id, name, description, inputs, selects, defaults })
 );
 
@@ -40,7 +40,7 @@ const FEATURED = [
 ] as const;
 
 const iconFor = (id: string) =>
-  id.includes("sash") ? "🪟" : id.includes("bookcase") ? "📚" : id.includes("cabinet") ? "🗄️" : id.includes("shutter") ? "🪵" : "🚪";
+  id.includes("sash") ? "🪟" : id.includes("kitchen") ? "🍳" : id.includes("bookcase") ? "📚" : id.includes("cabinet") ? "🗄️" : id.includes("shutter") ? "🪵" : "🚪";
 
 export default function HomeScreen({ navigation }: Props) {
   const { width } = useWindowDimensions();

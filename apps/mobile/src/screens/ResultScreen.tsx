@@ -12,11 +12,11 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp } from "@react-navigation/native";
 
 import { BuildResult, CutPart, BaseTemplate } from "../types";
-import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
+import { BoxSashWindow, Bookcase, Cabinet, KitchenBaseUnit, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
 
 /** Template ids whose engine template can build a 3D assembly model. */
-const MODEL_TEMPLATES = new Set<string>(([new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor()] as Template[]).filter((t) => typeof t.model === "function").map((t) => t.id));
+const MODEL_TEMPLATES = new Set<string>(([new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor(), new KitchenBaseUnit()] as Template[]).filter((t) => typeof t.model === "function").map((t) => t.id));
 import { useTheme } from "../theme";
 import { Backdrop, Button, Card, SectionHeader, EmptyState, Heading, HatchedProgress, IconButton, PillTabs, Stat } from "../components/ui";
 import TimberPriceCard, { useMaterials } from "../components/TimberPriceCard";
@@ -28,6 +28,7 @@ const TEMPLATE_NAMES: Record<string, string> = {
   "box-sash": "Box Sash Window",
   bookcase: "Bookcase",
   cabinet: "Cabinet",
+  "kitchen-base": "Kitchen Base Unit",
   "panel-door": "Panel Door",
   "plantation-shutter": "Plantation Shutters",
 };

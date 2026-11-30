@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar, useWindowDimensions } from "react-native";
 import { RouteProp, useNavigation } from "@react-navigation/native";
-import { BoxSashWindow, Bookcase, Cabinet, PanelDoor, PlantationShutter, cutLength, cutListFromModel } from "@carpenters-mate/geometry-engine";
+import { BoxSashWindow, Bookcase, Cabinet, KitchenBaseUnit, PanelDoor, PlantationShutter, cutLength, cutListFromModel } from "@carpenters-mate/geometry-engine";
 import { InputError, validateInputs } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
 import type { AssemblyModel, CameraPreset, Feature, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
@@ -12,7 +12,7 @@ import { SizeFields } from "../components/SizeFields";
 import { useTheme } from "../theme";
 import { Gradient, Heading, HatchedProgress, IconButton, PillTabs } from "../components/ui";
 
-const TEMPLATES: Template[] = [new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor()];
+const TEMPLATES: Template[] = [new Cabinet(), new BoxSashWindow(), new PlantationShutter(), new Bookcase(), new PanelDoor(), new KitchenBaseUnit()];
 
 /** Louvre slider: 0 = open (blades level) … 1 = closed. */
 const MAX_TILT = 80;
