@@ -33,7 +33,7 @@ function formatDate(iso: string | null | undefined): string {
 
 function sourceLabel(line: CostLine): string {
   if (!line.source) return '';
-  const who = line.source === 'savoy' ? 'Savoy Timber' : line.source === 'stub' ? 'sample price' : line.source;
+  const who = line.source === 'savoy' ? 'Savoy Timber' : line.source === 'stub' ? 'sample price' : line.source === 'estimate' ? 'Estimate' : line.source;
   return line.fetchedAt ? `${who}, ${formatDate(line.fetchedAt)}` : who;
 }
 
@@ -83,8 +83,8 @@ function LineCard({ line }: { line: CostLine }) {
       </View>
       {line.stock.length > 0 && (
         <View style={styles.sheetsInfo}>
-          {line.stock.map((st) => (
-            <Text key={st.size} style={styles.sheetsText}>
+          {line.stock.map((st, i) => (
+            <Text key={`${st.size}-${i}`} style={styles.sheetsText}>
               Buy {st.count} x {st.size} @ {formatPrice(st.unitPrice)} = {formatPrice(st.count * st.unitPrice)}
             </Text>
           ))}
@@ -98,9 +98,16 @@ function LineCard({ line }: { line: CostLine }) {
           ) : null}
         </View>
       )}
+      {line.estimate ? <Text style={styles.estimate}>{line.estimate}</Text> : null}
       {line.note ? <Text style={styles.note}>{line.note}</Text> : null}
     </View>
   );
+}
+
+/** "Oak and glass" from the lines priced by estimate. */
+function estimatedWhat(lines: CostLine[]): string {
+  const what = [...new Set(lines.filter((l) => l.estimate && l.total !== null).map((l) => (l.group === 'glass' ? 'glass' : l.material)))];
+  return what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what[what.length - 1]}` : what[0] ?? '';
 }
 
 /** Sheet / solid material choice, local unless the caller passes shared state. */
@@ -113,7 +120,7 @@ export function useMaterials(woodSpecies: string): Materials {
 export default function TimberPriceCard({ cutList, woodSpecies, materials }: TimberPriceCardProps) {
   const local = useMaterials(woodSpecies);
   const { sheet: sheetMaterial, solid: solidMaterial, setSheet: setSheetMaterial, setSolid: setSolidMaterial } = materials ?? local;
-  const { estimate, isLoading, error, reload } = usePricing(cutList, sheetMaterial, solidMaterial);
+  const { estimate, isLoading, error, offlineSince, reload } = usePricing(cutList, sheetMaterial, solidMaterial);
 
   const hasSheet = cutList.some((p) => p.category === 'sheet');
   const hasSolid = cutList.some((p) => p.category === 'solid');
@@ -133,51 +140,55 @@ export default function TimberPriceCard({ cutList, woodSpecies, materials }: Tim
 
       <View style={styles.summaryBox}>
         {error ? (
-          <Text style={styles.note} onPress={reload}>
-            Couldn't load prices ({error}). Tap to retry.
+          <Text style={[styles.note, { marginTop: 0, marginBottom: 10 }]} onPress={reload}>
+            {offlineSince
+              ? `Offline: using prices saved ${formatDate(offlineSince)}. Tap to retry.`
+              : `Couldn't load prices (${error}). Glass uses built-in estimates; timber isn't priced. Tap to retry.`}
           </Text>
-        ) : (
-          <>
-            <View style={styles.priceRow}>
-              <Text style={styles.priceLabel}>Estimated cost</Text>
-              <Text style={styles.priceValue}>{estimate ? formatPrice(estimate.total) : '–'}</Text>
-            </View>
-            {estimate && estimate.total > 0 && (() => {
-              const split = groups
-                .map(({ title, group }, i) => ({
-                  title,
-                  value: estimate.lines.filter((l) => l.group === group).reduce((a, l) => a + (l.total ?? 0), 0),
-                  color: [colors.primary[400], colors.amber[500], colors.peach[200], colors.neutral[200]][i],
-                  hatch: [colors.primary[500], colors.amber[700], colors.peach[300], colors.neutral[300]][i],
-                }))
-                .filter((g) => g.value > 0);
-              return (
-                <>
-                  <HatchedProgress segments={split} height={14} style={{ marginTop: 14 }} />
-                  <View style={styles.legend}>
-                    {split.map((g) => (
-                      <View key={g.title} style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: g.color }]} />
-                        <Text style={styles.legendText}>
-                          {g.title.charAt(0) + g.title.slice(1).toLowerCase()} {Math.round((g.value / estimate.total) * 100)}%
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </>
-              );
-            })()}
-            {estimate && (
-              <Text style={styles.note}>
-                {estimate.pricesFetchedAt
+        ) : null}
+        <>
+          <View style={styles.priceRow}>
+            <Text style={styles.priceLabel}>Estimated cost</Text>
+            <Text style={styles.priceValue}>{estimate ? formatPrice(estimate.total) : '–'}</Text>
+          </View>
+          {estimate && estimate.total > 0 && (() => {
+            const split = groups
+              .map(({ title, group }, i) => ({
+                title,
+                value: estimate.lines.filter((l) => l.group === group).reduce((a, l) => a + (l.total ?? 0), 0),
+                color: [colors.primary[400], colors.amber[500], colors.peach[200], colors.neutral[200]][i],
+                hatch: [colors.primary[500], colors.amber[700], colors.peach[300], colors.neutral[300]][i],
+              }))
+              .filter((g) => g.value > 0);
+            return (
+              <>
+                <HatchedProgress segments={split} height={14} style={{ marginTop: 14 }} />
+                <View style={styles.legend}>
+                  {split.map((g) => (
+                    <View key={g.title} style={styles.legendItem}>
+                      <View style={[styles.legendDot, { backgroundColor: g.color }]} />
+                      <Text style={styles.legendText}>
+                        {g.title.charAt(0) + g.title.slice(1).toLowerCase()} {Math.round((g.value / estimate.total) * 100)}%
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </>
+            );
+          })()}
+          {estimate && (
+            <Text style={styles.note}>
+              {[
+                estimate.pricesFetchedAt
                   ? `Prices from Savoy Timber, fetched ${formatDate(estimate.pricesFetchedAt)}, inc. VAT, before delivery.`
-                  : 'No supplier prices loaded yet. Run `pnpm prices:refresh`.'}
-                {estimate.usesSamplePrices ? ' Includes sample prices, not real ones.' : ''}
-                {estimate.unpriced ? ` ${estimate.unpriced} line(s) not fully priced: see notes below.` : ''}
-              </Text>
-            )}
-          </>
-        )}
+                  : error ? '' : 'No supplier prices loaded yet. Run `pnpm prices:refresh`.',
+                estimate.usesSamplePrices ? 'Includes sample prices, not real ones.' : '',
+                estimate.usesEstimates ? `${estimatedWhat(estimate.lines).replace(/^./, (c) => c.toUpperCase())} prices are estimates, not supplier quotes.` : '',
+                estimate.unpriced ? `${estimate.unpriced} line(s) not fully priced: see notes below.` : '',
+              ].filter(Boolean).join(' ')}
+            </Text>
+          )}
+        </>
       </View>
 
       <View style={styles.requirementsList}>
@@ -318,6 +329,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textSecondary,
     marginTop: 10,
+    lineHeight: 17,
+  },
+  estimate: {
+    fontSize: 12,
+    fontStyle: 'italic',
+    color: colors.amber[700],
+    marginTop: 8,
     lineHeight: 17,
   },
   requirementsList: {

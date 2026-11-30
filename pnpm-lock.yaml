@@ -17,6 +17,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@carpenters-mate/pricing-engine':
+        specifier: workspace:*
+        version: link:../../packages/pricing-engine
       '@carpenters-mate/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types

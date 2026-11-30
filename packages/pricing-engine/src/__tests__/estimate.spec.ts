@@ -117,13 +117,14 @@ describe('estimateCost', () => {
     expect(est.total).toBe(0);
   });
 
-  it('lists glass and hardware without pricing them', () => {
+  it('lists hardware without pricing it, and leaves glass unpriced when given no glazing rates', () => {
     const cut = [part({ category: 'glass', length: 800, width: 500, thickness: 4 }), part({ category: 'hardware', name: 'Hinge', qty: 4 })];
-    const est = estimateCost(cut, stock, { sheetMaterial: 'mdf', solidMaterial: 'redwood' });
+    const est = estimateCost(cut, stock, { sheetMaterial: 'mdf', solidMaterial: 'redwood', glazingRates: [] });
     expect(est.lines.map((l) => [l.group, l.total])).toEqual([
       ['glass', null],
       ['hardware', null],
     ]);
+    expect(est.lines[0].note).toMatch(/glazier/);
   });
 
   it('prices join fixings in whole packs at a typical price, and leaves other hardware unpriced', () => {

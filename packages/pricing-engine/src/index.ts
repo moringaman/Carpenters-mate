@@ -10,3 +10,5 @@ export { buildShoppingList, shoppingListText, COMMON_STOCK_LENGTHS, COMMON_SHEET
 export type { ShoppingItem, ShoppingLine, ShoppingList } from './shopping';
 export { FIXINGS_SOURCE, fixingPack } from './fixings';
 export type { FixingPack } from './fixings';
+export { DEFAULT_PRICE_RATES, ESTIMATE_SOURCE, GLAZING_RATES, SPECIES_RATES, estimateBasis, estimateSpeciesStock, glazingRateFor, hasSpacerBars, panePrice, speciesRate } from './rates';
+export type { GlazingRate, PriceRates, SpeciesRate } from './rates';

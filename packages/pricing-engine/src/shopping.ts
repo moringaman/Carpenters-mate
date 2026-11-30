@@ -34,7 +34,7 @@ export interface ShoppingList {
   lines: ShoppingLine[];
   /** Sum of the priced items. */
   total: number;
-  /** Items with no price (glass, hardware, species we have no prices for). */
+  /** Items with no price (hardware, species or glass we have no prices for). */
   unpriced: number;
 }
 
@@ -60,7 +60,7 @@ export function buildShoppingList(estimate: CostEstimate, packing: PackingOption
         .sort((a, b) => parseFloat(b.size) - parseFloat(a.size))
         .map((s) => ({ qty: s.count, unit: 'length', description: `${line.material} ${line.section}`, size: s.size, unitPrice: s.unitPrice, total: round2(s.count * s.unitPrice) })),
       boards: line.boards,
-      note: line.note,
+      note: [line.note, line.estimate].filter(Boolean).join(' ') || undefined,
     });
   }
 
@@ -85,7 +85,7 @@ export function buildShoppingList(estimate: CostEstimate, packing: PackingOption
       heading: description,
       items: [...counts]
         .sort((a, b) => b[0] - a[0])
-        .map(([len, count]) => ({ qty: count, unit: 'length', description, size: `${(len / 1000).toFixed(1)} m`, unitPrice: null, total: null })),
+        .map(([len, count]): ShoppingItem => ({ qty: count, unit: 'length', description, size: `${(len / 1000).toFixed(1)} m`, unitPrice: null, total: null })),
       boards: boardPlans(plan, pieces),
       note: [
         `${reason ?? `No prices for ${material}`}: planned on common lengths. Buy a section that planes to ${section}.`,
@@ -126,17 +126,21 @@ export function buildShoppingList(estimate: CostEstimate, packing: PackingOption
     lines.push({
       group: 'glass',
       heading: `Glass (${line.section})`,
-      items: line.parts.map((p) => ({
+      // when priced, line.stock has one entry per part, in the same order
+      items: line.parts.map((p, i) => ({
         qty: p.qty,
         unit: p.spec && /sealed unit/.test(p.spec) ? 'unit' : 'pane',
         description: p.spec ? `${p.name}: ${p.spec}` : p.name,
         size: `${p.length} x ${p.width} x ${p.thickness} mm`,
-        unitPrice: null,
-        total: null,
+        unitPrice: line.stock[i]?.unitPrice ?? null,
+        total: line.stock[i] ? round2(line.stock[i].count * line.stock[i].unitPrice) : null,
       })),
-      note: line.parts.some((p) => p.spec && /sealed unit/.test(p.spec))
-        ? 'Order sealed units made to size from a glazier, quoting the build-up (e.g. 4-20-4); check rebate sizes before ordering.'
-        : 'Order cut to size from a glazier; check rebate sizes before ordering.',
+      note: [
+        line.parts.some((p) => p.spec && /sealed unit/.test(p.spec))
+          ? 'Order sealed units made to size from a glazier, quoting the build-up (e.g. 4-20-4); check rebate sizes before ordering.'
+          : 'Order cut to size from a glazier; check rebate sizes before ordering.',
+        line.estimate,
+      ].filter(Boolean).join(' '),
     });
   }
 
@@ -153,7 +157,7 @@ export function buildShoppingList(estimate: CostEstimate, packing: PackingOption
       lines.push({
         group: 'hardware',
         heading: 'Hardware',
-        items: line.parts.map((p) => ({ qty: p.qty, unit: 'item', description: p.name, unitPrice: null, total: null })),
+        items: line.parts.map((p): ShoppingItem => ({ qty: p.qty, unit: 'item', description: p.name, unitPrice: null, total: null })),
       });
     }
   }

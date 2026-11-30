@@ -154,7 +154,7 @@ function LineCard({ line, ticked, onTick }: { line: ShoppingLine; ticked: Set<st
  * button that sends the list as text (checkboxes and all).
  */
 export default function ShoppingListCard({ cutList, title, materials }: ShoppingListCardProps) {
-  const { estimate, isLoading, error, reload } = usePricing(cutList, materials.sheet, materials.solid);
+  const { estimate, isLoading, error, offlineSince, reload } = usePricing(cutList, materials.sheet, materials.solid);
   // Without prices (API down) still plan the cuts on common stock sizes.
   const list = useMemo(() => {
     if (estimate) return buildShoppingList(estimate);
@@ -196,7 +196,9 @@ export default function ShoppingListCard({ cutList, title, materials }: Shopping
 
       {error ? (
         <Text style={[styles.note, { marginBottom: 12 }]} onPress={reload}>
-          Couldn't load prices ({error}), so quantities use common stock sizes. Tap to retry.
+          {offlineSince
+            ? `Offline: using prices saved ${new Date(offlineSince).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}. Tap to retry.`
+            : `Couldn't load prices (${error}), so timber quantities use common stock sizes and glass uses built-in estimates. Tap to retry.`}
         </Text>
       ) : null}
       {list ? (
@@ -205,7 +207,7 @@ export default function ShoppingListCard({ cutList, title, materials }: Shopping
             {ticked.size} of {itemCount} bought
           </Text>
           <Text style={styles.summaryTotal}>{list.total > 0 ? formatPrice(list.total) : ''}</Text>
-          {list.unpriced > 0 && <Text style={styles.note}>{list.unpriced} item(s) not priced (glass, hardware or no supplier price).</Text>}
+          {list.unpriced > 0 && <Text style={styles.note}>{list.unpriced} item(s) not priced (hardware, or no price for that material).</Text>}
         </View>
       ) : null}
 

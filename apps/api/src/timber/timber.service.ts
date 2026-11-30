@@ -4,6 +4,23 @@ import { Repository, Like } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Timber, TimberCategory } from './timber.entity';
 import { ScraperService } from '../scraper/scraper.service';
+import {
+  ESTIMATE_SOURCE,
+  SpeciesRate,
+  estimateBasis,
+  speciesRate,
+} from '@carpenters-mate/pricing-engine';
+
+/** A row priced from another species (e.g. oak from redwood); not stored. */
+export type EstimatedTimber = Omit<
+  Timber,
+  'category' | 'productUrl' | 'quickCode'
+> & {
+  category: string;
+  productUrl: string | null;
+  quickCode: string | null;
+  estimateBasis: string;
+};
 
 @Injectable()
 export class TimberService {
@@ -26,18 +43,54 @@ export class TimberService {
     await this.scrapeAllPages();
   }
 
-  async findAll(category?: TimberCategory): Promise<Timber[]> {
+  async findAll(
+    category?: TimberCategory,
+  ): Promise<(Timber | EstimatedTimber)[]> {
+    if (category && speciesRate(category)) {
+      return this.findByCategory(category);
+    }
     if (category) {
       return this.timberRepository.find({ where: { category } });
     }
     return this.timberRepository.find();
   }
 
-  async findByCategory(category: TimberCategory): Promise<Timber[]> {
+  /**
+   * Available stock in a category, cheapest first. Species no supplier lists
+   * (oak, sapele, accoya) are estimated from the base species' rows.
+   */
+  async findByCategory(
+    category: TimberCategory | string,
+  ): Promise<(Timber | EstimatedTimber)[]> {
+    const rate = speciesRate(category);
+    if (rate) return this.estimateSpecies(rate);
     return this.timberRepository.find({
-      where: { category, isAvailable: true },
+      where: { category: category as TimberCategory, isAvailable: true },
       order: { price: 'ASC' },
     });
+  }
+
+  /** Every available row of the base species, priced at base × multiplier. */
+  async estimateSpecies(rate: SpeciesRate): Promise<EstimatedTimber[]> {
+    const base = await this.timberRepository.find({
+      where: { category: rate.base as TimberCategory, isAvailable: true },
+      order: { price: 'ASC' },
+    });
+    const baseName = new RegExp(rate.base, 'i');
+    return base
+      .filter((row) => row.kind !== 'sheet')
+      .map((row): EstimatedTimber => ({
+        ...row,
+        category: rate.species,
+        type: baseName.test(row.type)
+          ? row.type.replace(baseName, rate.label)
+          : `${row.type} (${rate.label})`,
+        price: Math.round(row.price * rate.multiplier * 100) / 100,
+        source: ESTIMATE_SOURCE,
+        productUrl: null,
+        quickCode: row.quickCode ? `${rate.species}-${row.quickCode}` : null,
+        estimateBasis: estimateBasis(rate),
+      }));
   }
 
   async findByType(category: TimberCategory, type: string): Promise<Timber[]> {

@@ -7,6 +7,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { TimberModule } from './timber/timber.module';
+import { PricingModule } from './pricing/pricing.module';
 import { ApiKeyGuard } from './auth/api-key.guard';
 import { typeOrmOptions } from './config/database';
 
@@ -17,6 +18,7 @@ import { typeOrmOptions } from './config/database';
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60000, limit: 100 }] }),
     TypeOrmModule.forRoot(typeOrmOptions()),
     TimberModule,
+    PricingModule,
   ],
   controllers: [AppController],
   providers: [

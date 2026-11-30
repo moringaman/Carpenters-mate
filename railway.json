@@ -6,6 +6,7 @@
     "watchPatterns": [
       "apps/api/**",
       "packages/shared-types/**",
+      "packages/pricing-engine/**",
       "pnpm-lock.yaml",
       "railway.json"
     ]

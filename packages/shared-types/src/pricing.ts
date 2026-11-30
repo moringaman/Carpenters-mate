@@ -35,8 +35,10 @@ export interface StockItem {
   lengthMm: number;
   /** Price in GBP for one piece / sheet, as listed (inc. VAT). */
   price: number;
-  /** "savoy" for scraped prices, "stub" for sample seed data. */
+  /** "savoy" for scraped prices, "stub" for sample seed data, "estimate" for a price derived from another species. */
   source: string;
+  /** How an estimated price was worked out, e.g. "3.5 × redwood". Only on source "estimate". */
+  estimateBasis?: string | null;
   sourceUrl?: string | null;
   /** ISO timestamp of when the price was fetched. */
   fetchedAt?: string | null;
