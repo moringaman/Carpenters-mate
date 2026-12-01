@@ -17,9 +17,31 @@ The backend service for Carpenter's Mate, built with NestJS. It handles timber d
 ### Administrative
 - `GET /api/timber/scrape`: Manually trigger a full timber scrape.
 
+### Accounts and subscriptions
+- `POST /auth/magic-link` `{email, next?}`: emails a one-time sign-in link (15 minutes). Always 202.
+- `POST /auth/verify` `{token}`: swaps the link's token for `{sessionToken, user}` (60-day session).
+- `GET /auth/entitlement-key`: the Ed25519 public key for checking entitlement tokens offline.
+- `GET /me` (signed in): `{user, plan: 'pro'|'free', subscription, entitlement: {token, expiresAt}}`. The entitlement token is valid for 30 days, which is the app's offline grace period.
+- `POST /billing/checkout` `{interval: 'month'|'year'}` (signed in): `{url}` of a Stripe Checkout page. 14-day trial on the first subscription, card required.
+- `POST /billing/portal` (signed in): `{url}` of Stripe's customer portal (change plan, card, cancel).
+- `POST /billing/webhook`: Stripe events, checked by signature. Keeps the `subscriptions` table in step.
+- `POST /signup` `{email, plan?, consent, source?}`: the website's email form. Emails the free plan's link, and adds the address to the Resend audience only when `consent` is true.
+
+Pro is on while the subscription is `trialing`, `active` or `past_due` (Stripe is retrying the card).
+
 ## Authentication
 
-All endpoints (except `/api/health/*`) require an `x-api-key` header for authorization.
+Requests need one of:
+- an `x-api-key` header (the current mobile build and scripts),
+- `Authorization: Bearer <sessionToken>` from a signed-in user (the web app, which can't hold the shared key).
+
+`/health`, `/auth/*`, `/signup` and `/billing/webhook` are public. `/me` and the other `/billing/*` routes need a signed-in user.
+
+### Setting up Stripe (test mode)
+1. Create a product with two recurring prices (monthly and yearly) and put their ids in `STRIPE_PRICE_MONTHLY` and `STRIPE_PRICE_YEARLY`.
+2. Add a webhook endpoint `https://<api>/billing/webhook` for `checkout.session.completed` and `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`. Put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+3. Turn on the customer portal (Settings → Billing → Customer portal) with cancel and plan switching.
+4. Locally: `stripe listen --forward-to localhost:3003/billing/webhook`.
 
 ## Rate Limiting
 
@@ -42,6 +64,7 @@ The following environment variables are required:
 - `DATABASE_URL`: PostgreSQL connection string.
 - `API_KEY`: The secret key for `x-api-key` authentication.
 - `SENTRY_DSN`: Sentry project DSN for error tracking.
+- Accounts, email and payments: see `.env.example` (`JWT_SECRET`, `ENTITLEMENT_PRIVATE_KEY`, `APP_URL`, `SITE_URL`, `RESEND_*`, `EMAIL_FROM`, `STRIPE_*`). Each feature answers 503 until its variables are set.
 
 ### Development
 
