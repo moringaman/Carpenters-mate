@@ -77,6 +77,17 @@ export default function ResultScreen({ navigation, route }: Props) {
     { id: "cost", label: "Cost" },
   ];
 
+  const headerActions = (
+    <>
+      <Button variant="secondary" size="md" onPress={() => navigation.goBack()}>Edit sizes</Button>
+      {has3D && (
+        <Button variant="primary" size="md" onPress={() => navigation.navigate("Model", { templateId, inputs, selects })}>
+          View in 3D  ↗
+        </Button>
+      )}
+    </>
+  );
+
   const renderPartRow = (part: CutPart) => (
     <Card key={part.id} variant="default" style={{ marginBottom: spacing.sm, paddingVertical: 14, borderRadius: radii.lg }}>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -162,13 +173,10 @@ export default function ResultScreen({ navigation, route }: Props) {
         <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.md }}>
           <IconButton icon="←" accessibilityLabel="Back to sizes" onPress={() => navigation.goBack()} />
           <Heading light="Build plan ·" bold={templateName} size={wide ? 34 : 26} style={{ flex: 1 }} />
-          <Button variant="secondary" size="md" onPress={() => navigation.goBack()}>Edit sizes</Button>
-          {has3D && (
-            <Button variant="primary" size="md" onPress={() => navigation.navigate("Model", { templateId, inputs, selects })}>
-              View in 3D  ↗
-            </Button>
-          )}
+          {wide && headerActions}
         </View>
+        {/* on a phone the actions get their own row so they can't push off the right edge */}
+        {!wide && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginBottom: spacing.md }}>{headerActions}</View>}
         <PillTabs
           tabs={visibleTabs.map((t) => ({ ...t, badge: t.id === "cut-list" ? cutList.length : undefined }))}
           value={activeTab}
