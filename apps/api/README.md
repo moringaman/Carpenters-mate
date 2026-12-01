@@ -64,7 +64,7 @@ The following environment variables are required:
 - `DATABASE_URL`: PostgreSQL connection string.
 - `API_KEY`: The secret key for `x-api-key` authentication.
 - `SENTRY_DSN`: Sentry project DSN for error tracking.
-- Accounts, email and payments: see `.env.example` (`JWT_SECRET`, `ENTITLEMENT_PRIVATE_KEY`, `APP_URL`, `SITE_URL`, `RESEND_*`, `EMAIL_FROM`, `STRIPE_*`). Each feature answers 503 until its variables are set.
+- Accounts, email and payments: see `.env.example` (`JWT_SECRET`, `ENTITLEMENT_PRIVATE_KEY`, `APP_URL`, `SITE_URL`, `EMAIL_SERVICE_URL`, `EMAIL_SERVICE_API_KEY`, `RESEND_*`, `EMAIL_FROM`, `STRIPE_*`). Email goes through microservice-email (`sender_org: carpenters-mate`; sign-in links as `account_verification`, plan links as `generic`) when it is configured, else straight to Resend. Each feature answers 503 until its variables are set.
 
 ### Development
 

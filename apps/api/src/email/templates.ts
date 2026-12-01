@@ -23,6 +23,10 @@ ${button(link, 'Sign in')}
 <p style="font-size:13px;color:#5e5750">If you didn't ask for this, you can ignore this email.</p>`,
     ),
     text: `Sign in to Carpenter's Mate (the link works once and expires in ${minutes} minutes):\n${link}\n\nIf you didn't ask for this, you can ignore this email.`,
+    template: {
+      type: 'account_verification',
+      fields: { verification_link: link, expiry_minutes: minutes },
+    },
   };
 }
 
@@ -36,5 +40,9 @@ ${button(link, 'Open the plan')}
 <p style="font-size:13px;color:#5e5750">Open it on a computer and choose Print, or Save as PDF.</p>`,
     ),
     text: `Here's your printable ${title} plan:\n${link}\n\nOpen it on a computer and choose Print, or Save as PDF.`,
+    template: {
+      type: 'generic',
+      fields: { plan_title: title, plan_link: link },
+    },
   };
 }
