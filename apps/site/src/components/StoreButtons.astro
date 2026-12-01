@@ -1,0 +1,21 @@
+---
+import { LINKS } from '../lib/config';
+const stores = [
+  { name: 'Google Play', sub: 'Get it on', href: LINKS.playStore },
+  { name: 'App Store', sub: 'Download on the', href: LINKS.appStore },
+];
+---
+<div class="stores">
+  {stores.map((s) => s.href ? (
+    <a class="store" href={s.href} rel="noopener"><small>{s.sub}</small><b>{s.name}</b></a>
+  ) : (
+    <span class="store soon" aria-disabled="true"><small>Coming soon to</small><b>{s.name}</b></span>
+  ))}
+</div>
+<style>
+  .stores { display: flex; gap: 10px; flex-wrap: wrap; }
+  .store { display: inline-flex; flex-direction: column; justify-content: center; min-width: 156px; min-height: 52px; padding: 6px 18px; border-radius: 14px; background: var(--text); color: #fff; text-decoration: none; line-height: 1.15; }
+  .store small { font-size: 0.7rem; opacity: 0.8; }
+  .store b { font-size: 1.05rem; }
+  .soon { background: #5e5750; }
+</style>

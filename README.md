@@ -33,6 +33,7 @@ Screenshots from a Pixel Tablet are in [`docs/previews/`](docs/previews).
 apps/
   mobile/            Expo app (React Native, three.js via @react-three/fiber)
   api/               NestJS API: timber prices (Postgres), Savoy scraper
+  site/              Marketing site (Astro): free sample plans, 3D viewer, printable plans
 packages/
   geometry-engine/   Pure TypeScript templates: inputs -> AssemblyModel -> cut list
   pricing-engine/    Matches cut-list parts to timber prices

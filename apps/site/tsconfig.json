@@ -1,0 +1,13 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@carpenters-mate/geometry-engine": ["../../packages/geometry-engine/src/index.ts"],
+      "@carpenters-mate/shared-types": ["../../packages/shared-types/src/index.ts"],
+      "@carpenters-mate/shared-types/*": ["../../packages/shared-types/src/*"]
+    }
+  },
+  "include": [".astro/types.d.ts", "src/**/*"],
+  "exclude": ["dist"]
+}

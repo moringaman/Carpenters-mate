@@ -22,6 +22,7 @@ import {
   minSashThickness, sealedRebateWidth, unitThickness,
   BAR_FILLET, barConstruction, barPattern, barPatternSelect, cellSizes, minBarWidth,
 } from '../glazing';
+import type { GlazingSpec } from '../glazing';
 
 /** Pocket holes would show on a sash and cut into the glazing rebate, so they are not offered. */
 const SASH_JOINS: JoinMethod[] = ['mortise-tenon', 'dowel', 'screw'];
@@ -58,6 +59,19 @@ export function speciesDensity(species?: string): number {
  * thicker units, and raises the sash thickness to the next standard stock size
  * that leaves enough timber behind the rebate (e.g. 57 mm for 24 mm units).
  */
+/**
+ * The glazing rebate for a sash of thickness `T`: depth into the edge of each
+ * member, width across the thickness (from the outside face), and how much
+ * smaller than the rebate-to-rebate opening the glass is cut (total, each way).
+ */
+function glazingRebate(d: { rebateDepth: number; clearance: number }, g: GlazingSpec, T: number) {
+  return {
+    rd: Math.max(d.rebateDepth, g.minRebateDepth),
+    clearance: Math.max(d.clearance, g.minClearance),
+    rebW: isSealedUnit(g) ? sealedRebateWidth(g) : Math.round(T / 3) + 2,
+  };
+}
+
 export class BoxSashWindow implements Template {
   readonly id = 'box-sash';
   readonly name = 'Box Sash Window';
@@ -134,6 +148,10 @@ export class BoxSashWindow implements Template {
     const cutList = cutListFromModel(model);
     const glassLines = cutList.filter((p) => p.category === 'glass');
     const glass = model.parts.find((p) => p.category === 'glass')!;
+    const v = resolveInputs(this.inputs, inputs);
+    const d = { ...this.defaults, ...v };
+    const T = Math.max(v.timberThickness, minSashThickness(g));
+    const { rd, clearance, rebW } = glazingRebate(d, g, T);
     return {
       templateId: this.id,
       inputs,
@@ -144,6 +162,9 @@ export class BoxSashWindow implements Template {
         height: glass.size.length, width: glass.size.width, thickness: glass.size.thickness, spec: glass.spec,
         panes: glassLines.reduce((n, l) => n + l.qty, 0),
         ...(new Set(glassLines.map((l) => `${l.length}x${l.width}`)).size > 1 ? { sizes: glassLines.map((l) => ({ name: l.name, qty: l.qty, height: l.length, width: l.width })) } : {}),
+        clearance,
+        rebate: { depth: rd, width: rebW },
+        openings: glassLines.map((l) => ({ name: l.name, qty: l.qty, height: l.length + clearance, width: l.width + clearance })),
       },
       weights: { topSashWeight, bottomSashWeight, totalWeight, counterweightPerSide: totalWeight / 2 },
     };
@@ -159,11 +180,8 @@ export class BoxSashWindow implements Template {
     const unitT = unitThickness(g);
     const T = Math.max(enteredT, minSashThickness(g));
     const thickened = T > enteredT;
-    const rd = Math.max(d.rebateDepth, g.minRebateDepth);
-    const clearance = Math.max(d.clearance, g.minClearance);
+    const { rd, clearance, rebW } = glazingRebate(d, g, T);
     const beaded = g.retention === 'bead';
-    /** Rebate width across the thickness, from the outside face. */
-    const rebW = sealed ? sealedRebateWidth(g) : Math.round(T / 3) + 2;
     /** Glass/unit face, back from the sash's outside face. */
     const glassZ = g.frontCover;
     const glassSpec = glazingDescription(g);

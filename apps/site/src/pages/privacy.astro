@@ -1,0 +1,22 @@
+---
+import Base from '../layouts/Base.astro';
+import { BRAND } from '../lib/config';
+---
+<Base title="Privacy" description={`How ${BRAND.name} uses your email address.`}>
+  <section>
+    <div class="wrap" style="max-width:760px">
+      <h1>Privacy <b>notice</b></h1>
+      <p class="muted small">PLACEHOLDER: have this checked before launch, and add the controller's name and contact address.</p>
+      <h3>What we collect</h3>
+      <p>When you ask for a printable plan or join the list, we collect your email address, which plan you asked for and whether you ticked the box to hear about new plans and launch news.</p>
+      <h3>Why</h3>
+      <p>To send you the plan you asked for. If you ticked the box, we also email you about new plans and the app. We only send marketing email if you opt in (UK GDPR and PECR), and every email has an unsubscribe link.</p>
+      <h3>Who sees it</h3>
+      <p>Our email provider stores the list for us. We do not sell or share your email with anyone else.</p>
+      <h3>Your rights</h3>
+      <p>You can ask to see, correct or delete your data at any time, and complain to the Information Commissioner's Office (ico.org.uk).</p>
+      <h3>Cookies</h3>
+      <p>This site does not use tracking cookies. It remembers in your browser that you have signed up, so you are not asked twice.</p>
+    </div>
+  </section>
+</Base>

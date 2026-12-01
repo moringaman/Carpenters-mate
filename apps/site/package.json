@@ -1,0 +1,25 @@
+{
+  "name": "@carpenters-mate/site",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Marketing website: free sample plans with 3D viewer, cut lists and printable plans",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "type-check": "astro check",
+    "thumbnails": "node scripts/thumbnails.mjs"
+  },
+  "dependencies": {
+    "@carpenters-mate/geometry-engine": "workspace:*",
+    "@carpenters-mate/shared-types": "workspace:*",
+    "astro": "5.18.2",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.4",
+    "@types/three": "^0.187.0",
+    "typescript": "~5.9.2"
+  }
+}

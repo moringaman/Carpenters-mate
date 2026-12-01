@@ -101,3 +101,33 @@ describe('BoxSashWindow glazing', () => {
     expect(t.build(inputs, { glazing: 'quad' }).glass!.thickness).toBe(4);
   });
 });
+
+describe('BoxSashWindow glazing openings', () => {
+  it('gives the rebate-to-rebate opening for every pane: the glass plus the clearance each way', () => {
+    const r = t.build({ ...inputs, H: 1500 }, { glazing: 'single', pattern: '6-6' });
+    const glass = r.cutList.filter((p) => p.category === 'glass');
+    expect(r.glass!.clearance).toBe(3);
+    expect(r.glass!.openings).toHaveLength(glass.length);
+    r.glass!.openings!.forEach((o, i) => {
+      expect(o.qty).toBe(glass[i].qty);
+      expect(o.height).toBeCloseTo(glass[i].length + 3, 1);
+      expect(o.width).toBeCloseTo(glass[i].width + 3, 1);
+    });
+    expect(r.glass!.openings!.reduce((n, o) => n + o.qty, 0)).toBe(12);
+  });
+
+  it('reports the rebate the glass sits in, matching the stiles', () => {
+    for (const g of ['single', 'dgu-24']) {
+      const r = t.build(inputs, { glazing: g });
+      const reb = rebateOf(g);
+      expect(r.glass!.rebate).toEqual({ depth: reb.depth, width: reb.width });
+    }
+  });
+
+  it('opens sealed units 6 mm over the unit size', () => {
+    const r = t.build(inputs, { glazing: 'dgu-24' });
+    expect(r.glass!.clearance).toBe(6);
+    const o = r.glass!.openings![0];
+    expect(o.height - r.glass!.height).toBeCloseTo(6, 1);
+  });
+});

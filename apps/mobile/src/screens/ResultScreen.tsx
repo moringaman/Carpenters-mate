@@ -22,6 +22,9 @@ import { Backdrop, Button, Card, SectionHeader, EmptyState, Heading, HatchedProg
 import TimberPriceCard, { useMaterials } from "../components/TimberPriceCard";
 import ShoppingListCard from "../components/ShoppingListCard";
 
+/** mm to one decimal place, as the cut list shows them. */
+const fmt = (n: number) => `${Math.round(n * 10) / 10}`;
+
 type Tab = "cut-list" | "shopping" | "glass" | "weights" | "cost";
 
 const TEMPLATE_NAMES: Record<string, string> = {
@@ -259,6 +262,38 @@ export default function ResultScreen({ navigation, route }: Props) {
                 ? `${glass.panes ?? 1} × ${glass.spec}. Sizes (height × width) already allow for the rebate and glazing clearance.`
                 : "Allow for rebate depth when ordering"}
             </Text>
+            {glass.openings && glass.openings.length > 0 && (
+              <>
+                <Text style={{ fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.semibold, color: colors.text, marginTop: spacing.lg, marginBottom: spacing.sm }}>
+                  Glazing openings (rebate to rebate)
+                </Text>
+                <Card variant="elevated" style={{ marginBottom: spacing.md }}>
+                  {[
+                    ...glass.openings.map((o) => ({ label: `${o.qty} × ${o.name}`, value: `${fmt(o.height)} × ${fmt(o.width)}` })),
+                    ...(glass.rebate ? [{ label: "Rebate (deep × wide)", value: `${fmt(glass.rebate.depth)} × ${fmt(glass.rebate.width)}` }] : []),
+                  ].map((row, i, arr) => (
+                    <View
+                      key={row.label}
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        paddingVertical: spacing.sm,
+                        borderBottomWidth: i < arr.length - 1 ? 1 : 0,
+                        borderBottomColor: colors.border,
+                      }}
+                    >
+                      <Text style={{ fontSize: typography.fontSize.lg, color: colors.textSecondary, flexShrink: 1, marginRight: spacing.sm }}>{row.label}</Text>
+                      <Text style={{ fontSize: typography.fontSize["2xl"], color: colors.text, fontWeight: typography.fontWeight.light, fontVariant: ["tabular-nums"] }}>
+                        {row.value} mm
+                      </Text>
+                    </View>
+                  ))}
+                </Card>
+                <Text style={{ fontSize: typography.fontSize.sm, color: colors.textSecondary, fontStyle: "italic" }}>
+                  {`Check each opening on the made sash before ordering. The glass is cut ${glass.clearance ?? 3} mm smaller each way.`}
+                </Text>
+              </>
+            )}
           </>
         )}
 

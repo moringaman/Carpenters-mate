@@ -1,0 +1,166 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Viewer from '../../../components/Viewer.astro';
+import CutList from '../../../components/CutList.astro';
+import Glazing from '../../../components/Glazing.astro';
+import EmailForm from '../../../components/EmailForm.astro';
+import CustomSizeCta from '../../../components/CustomSizeCta.astro';
+import PlanCard from '../../../components/PlanCard.astro';
+import { SAMPLES, getSample, loadSamples, stats, viewerModel } from '../../../lib/samples';
+import { mm } from '../../../lib/format';
+
+export function getStaticPaths() {
+  return SAMPLES.map((s) => ({ params: { slug: s.slug } }));
+}
+
+const s = getSample(Astro.params.slug!);
+const st = stats(s);
+const { result, model } = s;
+const shown = s.template.inputs.filter((i) => !i.advanced && s.inputs[i.key] !== undefined);
+const selects = (s.template.selects ?? [])
+  .map((sel) => ({ label: sel.label, value: sel.options.find((o) => o.value === s.selects[sel.key])?.label }))
+  .filter((x) => x.value);
+const others = loadSamples().filter((x) => x.slug !== s.slug).slice(0, 3);
+
+const howTo = {
+  '@context': 'https://schema.org',
+  '@type': 'HowTo',
+  name: `How to build a ${s.title} (${s.sizeLabel})`,
+  description: s.summary,
+  tool: st.tools.map((t) => ({ '@type': 'HowToTool', name: t })),
+  step: model.steps.map((x) => ({ '@type': 'HowToStep', name: x.title, text: x.guide?.why ?? x.tip ?? x.title })),
+};
+---
+<Base title={`Free ${s.title} plan: 3D model and cut list`} description={`${s.summary} Free 3D model, full cut list and printable step-by-step plan.`}>
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(howTo)} />
+
+  <section class="head">
+    <div class="wrap">
+      <nav class="crumbs small" aria-label="Breadcrumb"><a href="/plans/">Free plans</a> / <span>{s.title}</span></nav>
+      <h1>{s.title} <b>plan</b></h1>
+      <div class="chips">
+        <span class="chip">{s.sizeLabel}</span>
+        <span class="chip chip-plain">{s.skill}</span>
+        <span class="chip chip-plain">{s.audience}</span>
+        <span class="chip chip-plain">Free</span>
+      </div>
+      <p class="lead">{s.intro}</p>
+    </div>
+  </section>
+
+  <section class="tight">
+    <div class="wrap layout">
+      <div class="main">
+        <Viewer model={viewerModel(model)} label={s.title} />
+        <div class="stats">
+          <div><b>{st.parts}</b><span>parts in 3D</span></div>
+          <div><b>{st.pieces}</b><span>pieces to cut</span></div>
+          <div><b>{st.steps}</b><span>build steps</span></div>
+          <div><b>{st.tools.length}</b><span>tools</span></div>
+        </div>
+      </div>
+      <aside class="side">
+        <div class="card download" id="download">
+          <div class="eyebrow">Printable plan</div>
+          <h2 class="h3">Get the printable PDF</h2>
+          <p class="small muted">Drawings, the full cut list, tools and every build step with marking out, checks and safety notes. A4, ready for the workshop wall.</p>
+          <EmailForm plan={s.slug} source={`plan-${s.slug}`} cta="Get the plan" />
+        </div>
+        <div class="card sizes">
+          <div class="eyebrow">Sizes in this sample</div>
+          <table>
+            <tbody>
+              {shown.map((i) => <tr><td>{i.label}</td><td class="num">{mm(s.inputs[i.key])} {i.unit === 'qty' ? '' : i.unit}</td></tr>)}
+              {selects.map((x) => <tr><td>{x.label}</td><td class="num">{x.value}</td></tr>)}
+            </tbody>
+          </table>
+          {s.sizeNote && <p class="small muted" style="margin:10px 0 0">{s.sizeNote}</p>}
+          <a class="btn btn-ghost full" href="#custom">Need a different size?</a>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">Cut list</div>
+      <h2>Everything to <b>cut and buy</b></h2>
+      <div class="card"><CutList cutList={result.cutList} /></div>
+
+      {result.glass?.openings && <div class="card" style="margin-top:18px"><Glazing glass={result.glass} /></div>}
+
+      {result.weights && (
+        <div class="grid grid-2" style="margin-top:18px">
+          {result.weights && (
+            <div class="card">
+              <h3>Sash weights</h3>
+              <table>
+                <tbody>
+                  <tr><td>Top sash</td><td class="num">{result.weights.topSashWeight.toFixed(1)} kg</td></tr>
+                  <tr><td>Bottom sash</td><td class="num">{result.weights.bottomSashWeight.toFixed(1)} kg</td></tr>
+                  <tr><td>Counterweight per side</td><td class="num">{result.weights.counterweightPerSide.toFixed(1)} kg</td></tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">Build steps</div>
+      <h2>{model.steps.length} steps, <b>in order</b></h2>
+      <p class="muted">Use the arrows under the 3D model to step through the build. The printable plan explains each step in full.</p>
+      <ol class="steps">
+        {model.steps.map((x) => (
+          <li class="card">
+            <span class="n">{x.n}</span>
+            <div>
+              <h3>{x.title}</h3>
+              {x.guide?.why && <p class="small muted">{x.guide.why}</p>}
+              {x.tools.length > 0 && <p class="tools small">{x.tools.join(' · ')}</p>}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div class="btn-row" style="margin-top:18px"><a class="btn btn-primary" href="#download">Get the full printable plan</a></div>
+    </div>
+  </section>
+
+  <CustomSizeCta sample={s} />
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">More free plans</div>
+      <div class="grid grid-3">{others.map((o) => <PlanCard sample={o} />)}</div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  section.head { padding: 34px 0 18px; }
+  section.tight { padding: 10px 0 30px; }
+  .crumbs { color: var(--text-2); margin-bottom: 14px; }
+  .crumbs a { color: var(--text-2); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+  .side { display: grid; gap: 18px; position: sticky; top: 88px; }
+  @media (max-width: 960px) { .side { position: static; } }
+  .h3 { font-size: 1.3rem; font-weight: 700; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+  .stats div { background: var(--card); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow); }
+  .stats b { display: block; font-size: 1.6rem; font-weight: 300; }
+  .stats span { font-size: 0.78rem; color: var(--text-2); }
+  @media (max-width: 560px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  .sizes table td { padding: 7px 0; }
+  .full { width: 100%; margin-top: 14px; }
+  .steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .steps li { display: flex; gap: 14px; padding: 16px; }
+  .steps h3 { margin: 0 0 4px; font-size: 1rem; }
+  .steps p { margin: 0 0 4px; }
+  .n { flex: 0 0 32px; height: 32px; border-radius: 50%; background: var(--peach-100); color: var(--orange-700); display: grid; place-items: center; font-weight: 800; font-size: 0.85rem; }
+  .tools { color: var(--text-3); }
+</style>

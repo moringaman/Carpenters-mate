@@ -1,0 +1,31 @@
+---
+import { BRAND } from '../lib/config';
+---
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="logo" href="/" aria-label={`${BRAND.name} home`}>
+      <span class="logo-mark" aria-hidden="true">CM</span>
+      <span class="logo-text"><b>{BRAND.name}</b><span>Joinery build plans</span></span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/plans/">Free plans</a>
+      <a href="/#how-it-works" class="hide-sm">How it works</a>
+      <a href="/pricing/">Pricing</a>
+      <a href="/#get-the-app" class="btn btn-primary btn-sm">Get the app</a>
+    </nav>
+  </div>
+</header>
+<style>
+  .site-header { position: sticky; top: 0; z-index: 20; background: rgba(244, 242, 239, 0.82); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(230, 225, 219, 0.7); }
+  .bar { display: flex; align-items: center; justify-content: space-between; min-height: 68px; gap: 12px; }
+  nav { display: flex; align-items: center; gap: 18px; font-weight: 600; font-size: 0.93rem; }
+  nav a:not(.btn) { color: var(--text); text-decoration: none; }
+  nav a:not(.btn):hover { color: var(--orange-700); }
+  .btn-sm { min-height: 38px; padding: 0 16px; font-size: 0.88rem; }
+  @media (max-width: 640px) {
+    .hide-sm { display: none; }
+    nav { gap: 12px; font-size: 0.85rem; }
+    .logo-text span { display: none; }
+  }
+  @media (max-width: 400px) { .logo-text { display: none; } }
+</style>

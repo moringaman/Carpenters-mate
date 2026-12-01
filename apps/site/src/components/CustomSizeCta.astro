@@ -1,0 +1,46 @@
+---
+import type { SampleDef } from '../lib/samples';
+import { LINKS, PRICING } from '../lib/config';
+import StoreButtons from './StoreButtons.astro';
+interface Props { sample: SampleDef }
+const { sample: s } = Astro.props;
+---
+<section id="custom" class="custom">
+  <div class="wrap">
+    <div class="band">
+      <div>
+        <div class="eyebrow">Your size, not ours</div>
+        <h2>Build it to <b>your opening</b></h2>
+        <p class="lead">This free sample is fixed at {s.sizeLabel}. In the app you type in your own sizes and the 3D model, cut list, build steps and costs all rebuild to match.</p>
+        <ul class="ticks">
+          {s.appExtras.map((x) => <li>{x}</li>)}
+          <li>Shopping list with live UK timber prices</li>
+          <li>Advanced joinery sizes: tenons, rebates, gaps and more</li>
+        </ul>
+      </div>
+      <div class="buy card">
+        <div class="price"><span>{PRICING.currency}{PRICING.plan.price}</span> {PRICING.plan.per}</div>
+        <p class="small muted">One custom-size {s.title.toLowerCase()} plan: 3D model, cut list, shopping list and printable plan.</p>
+        {LINKS.checkoutPlan ? (
+          <a class="btn btn-primary full" href={`${LINKS.checkoutPlan}${LINKS.checkoutPlan.includes('?') ? '&' : '?'}client_reference_id=${s.slug}`}>Buy a custom-size plan</a>
+        ) : (
+          <a class="btn btn-primary full" href="/pricing/#waitlist">Custom plans coming soon: join the list</a>
+        )}
+        <div class="or small muted">or make unlimited plans in the app</div>
+        <StoreButtons />
+      </div>
+    </div>
+  </div>
+</section>
+<style>
+  .band { display: grid; grid-template-columns: 1.3fr 1fr; gap: 28px; align-items: center; background: linear-gradient(135deg, #fff7f1, #fde9d8 60%, #fbe0b8); border-radius: 28px; padding: clamp(22px, 4vw, 44px); box-shadow: var(--shadow); }
+  @media (max-width: 860px) { .band { grid-template-columns: 1fr; } }
+  .ticks { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .ticks li { padding-left: 28px; position: relative; }
+  .ticks li::before { content: '✓'; position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--grad); color: #fff; font-size: 0.72rem; display: grid; place-items: center; font-weight: 800; margin-top: 2px; }
+  .price { font-size: 0.95rem; color: var(--text-2); }
+  .price span { font-size: 2.4rem; font-weight: 300; color: var(--text); }
+  .full { width: 100%; margin: 6px 0 14px; }
+  .or { text-align: center; margin-bottom: 10px; }
+  .buy :global(.stores) { justify-content: center; }
+</style>

@@ -1,0 +1,36 @@
+---
+import type { GlassResult } from '@carpenters-mate/shared-types';
+import { mm } from '../lib/format';
+
+interface Props { glass: GlassResult }
+const { glass } = Astro.props;
+const openings = glass.openings ?? [];
+const panes = glass.sizes ?? [{ name: 'Glass', qty: glass.panes ?? 1, height: glass.height, width: glass.width }];
+---
+{openings.length > 0 && (
+  <div class="glazing">
+    <h3>Glazing openings and glass</h3>
+    {glass.rebate && (
+      <p class="small muted">
+        Glazing rebate {mm(glass.rebate.depth)} mm deep, {mm(glass.rebate.width)} mm across the sash thickness.
+        Glass is cut {mm(glass.clearance ?? 0)} mm smaller than each opening, each way{glass.spec ? `: ${glass.spec}` : ''}.
+      </p>
+    )}
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Opening</th><th class="num">Qty</th><th class="num">Rebate to rebate (H × W)</th><th class="num">Glass (H × W)</th></tr></thead>
+        <tbody>
+          {openings.map((o, i) => (
+            <tr>
+              <td>{o.name}</td>
+              <td class="num">{o.qty}</td>
+              <td class="num"><b>{mm(o.height)} × {mm(o.width)}</b></td>
+              <td class="num">{panes[i] ? `${mm(panes[i].height)} × ${mm(panes[i].width)}` : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">Measure each opening on the finished sash and check it against this table before you order the glass.</p>
+  </div>
+)}

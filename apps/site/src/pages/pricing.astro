@@ -1,0 +1,52 @@
+---
+import Base from '../layouts/Base.astro';
+import EmailForm from '../components/EmailForm.astro';
+import StoreButtons from '../components/StoreButtons.astro';
+import { LINKS, PRICING } from '../lib/config';
+const c = PRICING.currency;
+const tiers = [
+  { name: 'Free plans', price: `${c}0`, per: '', for: 'Try a design', features: ['6 sample plans at common UK sizes', 'Interactive 3D model', 'Full cut list', 'Printable step-by-step plan'], cta: { label: 'Browse free plans', href: '/plans/' }, primary: false },
+  { name: PRICING.plan.label, price: `${c}${PRICING.plan.price}`, per: PRICING.plan.per, for: 'DIY, one project', features: ['Any design at your exact sizes', 'Joint, glazing, timber and layout options', 'Shopping list with live UK timber prices', 'Printable plan to keep'], cta: { label: LINKS.checkoutPlan ? 'Buy a plan' : 'Coming soon: join the list', href: LINKS.checkoutPlan || '#waitlist' }, primary: true },
+  { name: PRICING.pro.label, price: `${c}${PRICING.pro.price}`, per: PRICING.pro.per, for: 'Joiners who quote often', features: ['Unlimited plans and sizes', 'Advanced joinery sizes', 'Costs and quotes', 'Saved projects across devices'], cta: { label: LINKS.checkoutPro ? 'Start Pro' : 'Coming soon: join the list', href: LINKS.checkoutPro || '#waitlist' }, primary: false },
+];
+---
+<Base title="Pricing" description="Free sample joinery plans, a one-off custom-size plan for DIY projects, or Pro for joiners who quote often.">
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">Pricing</div>
+      <h1>Pay for the <b>size you need</b></h1>
+      <p class="lead">Start with a free plan. Buy a one-off plan at your own sizes, or go Pro if you quote every week. Prices include VAT.</p>
+      <div class="grid grid-3 tiers">
+        {tiers.map((t) => (
+          <div class:list={['card', 'tier', { featured: t.primary }]}>
+            <div class="eyebrow">{t.for}</div>
+            <h2 class="h">{t.name}</h2>
+            <div class="price"><span>{t.price}</span> {t.per}</div>
+            <ul>{t.features.map((f) => <li>{f}</li>)}</ul>
+            <a class:list={['btn', t.primary ? 'btn-primary' : 'btn-ghost']} href={t.cta.href}>{t.cta.label}</a>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+  <section id="waitlist">
+    <div class="wrap grid grid-2">
+      <div>
+        <h2>Be first <b>in line</b></h2>
+        <p class="lead">Custom plans and the app are on the way. Leave your email for launch news and a launch offer.</p>
+        <StoreButtons />
+      </div>
+      <div class="card"><EmailForm source="pricing-waitlist" cta="Join the list" /></div>
+    </div>
+  </section>
+</Base>
+<style>
+  .tiers { margin-top: 26px; align-items: stretch; }
+  .tier { display: flex; flex-direction: column; }
+  .tier.featured { border: 2px solid var(--orange); }
+  .h { font-size: 1.5rem; font-weight: 700; margin-bottom: 4px; }
+  .price { color: var(--text-2); margin-bottom: 14px; }
+  .price span { font-size: 2.4rem; font-weight: 300; color: var(--text); }
+  ul { padding-left: 18px; margin: 0 0 20px; flex: 1; }
+  li { margin-bottom: 6px; }
+</style>

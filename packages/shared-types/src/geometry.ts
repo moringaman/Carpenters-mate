@@ -24,6 +24,12 @@ export interface GlassResult {
   panes?: number;
   /** Every pane size, when there is more than one (glazing bars). height/width/qty as in the cut list. */
   sizes?: { name: string; qty: number; height: number; width: number }[];
+  /** Glass is cut this much smaller than its opening, in total each way (mm). */
+  clearance?: number;
+  /** The glazing rebate: `depth` into the edge of the frame members, `width` across the sash thickness (mm). */
+  rebate?: { depth: number; width: number };
+  /** Rebate-to-rebate size of each opening the glass sits in (height × width, mm), one line per pane size. */
+  openings?: { name: string; qty: number; height: number; width: number }[];
 }
 
 export interface WeightResult {

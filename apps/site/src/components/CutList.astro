@@ -1,0 +1,48 @@
+---
+import type { CutPart } from '@carpenters-mate/shared-types';
+import { groupCutList } from '../lib/samples';
+import { mm } from '../lib/format';
+
+interface Props { cutList: CutPart[]; compact?: boolean }
+const { cutList, compact = false } = Astro.props;
+const groups = groupCutList(cutList);
+---
+<div class="cutlist">
+  {groups.map((g) => (
+    <div class="group">
+      <h3>{g.label} <span class="count">{g.parts.reduce((n, p) => n + p.qty, 0)}</span></h3>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            {g.category === 'hardware' ? (
+              <tr><th>Item</th><th class="num">Qty</th><th>Notes</th></tr>
+            ) : (
+              <tr><th>Part</th><th class="num">Qty</th><th class="num">Length</th><th class="num">Width</th><th class="num">Thick</th>{!compact && <th>Notes</th>}</tr>
+            )}
+          </thead>
+          <tbody>
+            {g.parts.map((p) => g.category === 'hardware' ? (
+              <tr><td>{p.name}</td><td class="num">{p.qty}</td><td class="note">{p.spec ?? p.notes ?? ''}</td></tr>
+            ) : (
+              <tr>
+                <td>{p.name}{p.spec && <div class="note">{p.spec}</div>}</td>
+                <td class="num">{p.qty}</td>
+                <td class="num">{mm(p.length)}</td>
+                <td class="num">{mm(p.width)}</td>
+                <td class="num">{mm(p.thickness)}</td>
+                {!compact && <td class="note">{p.notes ?? ''}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  ))}
+  <p class="small muted">All sizes in millimetres. Lengths include tenons and horns where the part has them.</p>
+</div>
+<style>
+  .group + .group { margin-top: 26px; }
+  h3 { display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+  .count { background: var(--peach-100); color: var(--orange-700); border-radius: 999px; font-size: 0.75rem; padding: 2px 9px; }
+  .note { color: var(--text-2); font-size: 0.83rem; }
+</style>
