@@ -14,7 +14,10 @@ Sentry.init({
 
 async function bootstrap() {
   assertProductionEnv();
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    // Stripe signs the exact bytes it sent; keep them for the webhook check
+    rawBody: true,
+  });
 
   // Behind Railway's proxy every request arrives from the proxy's address;
   // trust one hop so req.ip (and so the rate limiter) sees the real client.

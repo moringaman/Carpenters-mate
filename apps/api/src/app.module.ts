@@ -10,6 +10,10 @@ import { TimberModule } from './timber/timber.module';
 import { PricingModule } from './pricing/pricing.module';
 import { ApiKeyGuard } from './auth/api-key.guard';
 import { typeOrmOptions } from './config/database';
+import { AuthModule } from './auth/auth.module';
+import { BillingModule } from './billing/billing.module';
+import { EmailModule } from './email/email.module';
+import { SignupModule } from './signup/signup.module';
 
 @Module({
   imports: [
@@ -19,6 +23,10 @@ import { typeOrmOptions } from './config/database';
     TypeOrmModule.forRoot(typeOrmOptions()),
     TimberModule,
     PricingModule,
+    EmailModule,
+    AuthModule,
+    BillingModule,
+    SignupModule,
   ],
   controllers: [AppController],
   providers: [
