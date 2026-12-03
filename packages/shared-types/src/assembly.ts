@@ -129,6 +129,43 @@ export interface Dimension {
   from: Vec3;
   to: Vec3;
   label: string;
+  /**
+   * Where the dimension line is drawn, as an offset (mm) from the two measured
+   * points. Extension lines join the points to the line, as on a drawing.
+   * Without one the line runs straight between the points.
+   */
+  offset?: Vec3;
+  /** Part the dimension belongs to: it moves with that part as the model explodes and hides with it. */
+  partId?: string;
+  /** Explode slider range it shows in (0 = together … 1 = fully exploded). Default: always. */
+  range?: ExplodeRange;
+}
+
+/**
+ * Part of the explode slider, [from, to] in 0..1, over which an annotation is
+ * shown, e.g. [0, 0.1] for "with the model together". Annotations fade in and
+ * out at the ends.
+ */
+export type ExplodeRange = [number, number];
+
+/** A labelled pointer to a part, joint or feature of the model. */
+export interface Callout {
+  id: string;
+  /** Point the leader line touches (world mm, model assembled). */
+  at: Vec3;
+  /** Short name, e.g. "Parting bead". */
+  label: string;
+  /** One line of detail, e.g. "22 × 10, sits in an 8 mm groove". */
+  detail?: string;
+  /** Part the callout points at: it moves with that part as the model explodes and hides with it. */
+  partId?: string;
+  range?: ExplodeRange;
+}
+
+/** Measurements and labels the 3D viewer can switch on over the whole model. */
+export interface ModelAnnotations {
+  dimensions: Dimension[];
+  callouts: Callout[];
 }
 
 export type CameraPreset = "front" | "back" | "top" | "iso" | "detail";
@@ -185,4 +222,6 @@ export interface AssemblyModel {
   steps: BuildStep[];
   /** Things to know and do before step 1 (shown in beginner mode). */
   beforeYouStart?: string[];
+  /** Measurements and labelled callouts for the viewer's Measurements and Labels toggles. */
+  annotations?: ModelAnnotations;
 }

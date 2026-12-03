@@ -107,6 +107,9 @@ export default function ModelScreen({ route }: Props) {
   const [zoom, setZoom] = useState(100);
   /** Part the camera is framed on ("Zoom to part"); followed as the model explodes. */
   const [framedId, setFramedId] = useState<string | null>(null);
+  /** Viewer toggles: dimension lines, and labelled callouts. */
+  const [showSizes, setShowSizes] = useState(false);
+  const [showLabels, setShowLabels] = useState(false);
 
   // Pricing follows the live model: the same cut list as the Cut list tab, the
   // same materials (and the species select) as the Cost and Shopping tabs.
@@ -170,6 +173,13 @@ export default function ModelScreen({ route }: Props) {
     return { highlightIds: current, fadedIds: earlier, hiddenIds: hidden };
   }, [step, stepIdx, model]);
 
+  // The model's own measurements and labels; a build step shows its own sizes instead.
+  const annotations = useMemo(() => {
+    const a = model?.annotations;
+    if (!a || inSteps || (!showSizes && !showLabels)) return null;
+    return { dimensions: showSizes ? a.dimensions : [], callouts: showLabels ? a.callouts : [] };
+  }, [model, inSteps, showSizes, showLabels]);
+
   const selected = model?.parts.find((p) => p.id === selectedId) ?? null;
   const panelScroll = useRef<ScrollView>(null);
   const onSelect = (id: string | null) => {
@@ -225,6 +235,8 @@ export default function ModelScreen({ route }: Props) {
           fadedIds={fadedIds}
           hiddenIds={hiddenIds}
           dimensions={step?.dimensions}
+          annotations={annotations}
+          measureSelected={showSizes && !inSteps}
           onSelect={onSelect}
           tiltAngle={tilt * MAX_TILT}
           onZoomChange={setZoom}
@@ -259,6 +271,12 @@ export default function ModelScreen({ route }: Props) {
         </Text>
       </View>
       <View style={[styles.overlayBottom, { margin: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, borderRadius: radii.xl, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassBorder, ...shadows.md }]}>
+        {model.annotations && !inSteps && (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginBottom: spacing.sm }}>
+            <ToggleChip label="Measurements" icon="↔" on={showSizes} onPress={() => setShowSizes(!showSizes)} />
+            <ToggleChip label="Labels" icon="◉" on={showLabels} onPress={() => setShowLabels(!showLabels)} />
+          </View>
+        )}
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" }}>
           <Text style={{ fontWeight: "700", color: colors.textSecondary, fontSize: typography.fontSize.sm }}>Explode</Text>
           <Text style={{ color: colors.text, fontWeight: "300", fontSize: 30, lineHeight: 34, fontVariant: ["tabular-nums"] }}>{Math.round(explode * 100)}<Text style={{ fontSize: 13, fontWeight: "600", color: colors.textSecondary }}> %</Text></Text>
@@ -663,6 +681,28 @@ function FullPlanLink({ onPress }: { onPress: () => void }) {
   return (
     <TouchableOpacity onPress={onPress} accessibilityRole="button" style={{ alignSelf: "flex-start", marginBottom: spacing.lg }}>
       <Text style={{ color: colors.primary[700], fontWeight: "700" }}>Open the full build plan (glass, weights, cost) ↗</Text>
+    </TouchableOpacity>
+  );
+}
+
+/** An on/off chip for the viewer's overlays. */
+function ToggleChip({ label, icon, on, onPress }: { label: string; icon: string; on: boolean; onPress: () => void }) {
+  const { colors, radii, shadows, typography } = useTheme();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={`Show ${label.toLowerCase()}`}
+      hitSlop={4}
+      style={{
+        flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 8, borderRadius: radii.full,
+        backgroundColor: on ? colors.primary[500] : colors.glassStrong, borderWidth: 1,
+        borderColor: on ? colors.primary[500] : colors.glassBorder, ...(on ? shadows.button : shadows.sm),
+      }}
+    >
+      <Text style={{ color: on ? "#fff" : colors.textSecondary, fontSize: 14, marginRight: 6, fontWeight: "700" }}>{icon}</Text>
+      <Text style={{ color: on ? "#fff" : colors.text, fontWeight: on ? "700" : "600", fontSize: typography.fontSize.sm }}>{label}</Text>
     </TouchableOpacity>
   );
 }

@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useImperativeHandle, forwardRef } from "react";
+import React, { useEffect, useMemo, useRef, useState, useImperativeHandle, forwardRef } from "react";
 import { View, PanResponder, Platform, StyleSheet, LayoutChangeEvent, GestureResponderEvent } from "react-native";
 import { Canvas, useFrame, useThree } from "@react-three/fiber/native";
 import * as THREE from "three";
-import { boardMesh, rotate, worldBox } from "@carpenters-mate/geometry-engine";
-import type { AssemblyModel, CameraPreset, Dimension, Feature, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
+import { boardMesh, partDimensions, rotate, worldBox } from "@carpenters-mate/geometry-engine";
+import type { AssemblyModel, CameraPreset, Dimension, Feature, ModelAnnotations, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
+import { AnnotationOverlay, AnnotationSet, Pt, ScreenAnnotations, rangeOpacity } from "./Annotations";
 
 /** mm → scene units (metres). */
 const S = 0.001;
@@ -114,7 +115,12 @@ type Props = {
   fadedIds?: Set<string>;
   /** Parts to hide (later build steps). */
   hiddenIds?: Set<string>;
+  /** A build step's measurements. */
   dimensions?: Dimension[];
+  /** The model's measurements and labels to show (already filtered by the viewer's toggles). */
+  annotations?: ModelAnnotations | null;
+  /** Show the sizes of the selected part. */
+  measureSelected?: boolean;
   onSelect?: (id: string | null) => void;
   /** Angle (degrees) applied to parts flagged `tilt`, e.g. louvres: 0 = open. */
   tiltAngle?: number;
@@ -298,9 +304,25 @@ export const AssemblyViewer = forwardRef<ViewerHandle, Props>(function AssemblyV
     },
   }), [size, halfDiag]);
 
+  const [viewSize, setViewSize] = useState({ w: 0, h: 0 });
   const onLayout = (e: LayoutChangeEvent) => {
     layout.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height };
+    setViewSize(layout.current);
   };
+
+  // Measurements and labels: projected to the screen each frame, drawn on top.
+  const { dimensions, annotations, measureSelected, selectedId } = props;
+  const annotationSets = useMemo((): AnnotationSet[] => {
+    const sets: AnnotationSet[] = [];
+    const sel = measureSelected && selectedId ? model.parts.find((p) => p.id === selectedId) : undefined;
+    // a tapped part's own sizes replace the model's, so the two don't crowd each other
+    if (annotations) sets.push({ dimensions: sel ? [] : annotations.dimensions, callouts: annotations.callouts, tone: "model" });
+    if (sel) sets.push({ dimensions: partDimensions(sel), callouts: [], tone: "part" });
+    if (dimensions?.length) sets.push({ dimensions, callouts: [], tone: "step" });
+    return sets;
+  }, [model, dimensions, annotations, measureSelected, selectedId]);
+  const [screen, setScreen] = useState<ScreenAnnotations | null>(null);
+  useEffect(() => { if (!annotationSets.length) setScreen(null); }, [annotationSets.length]);
 
   // Mouse wheel zoom toward the cursor (web build).
   const viewRef = useRef<View>(null);
@@ -330,7 +352,20 @@ export const AssemblyViewer = forwardRef<ViewerHandle, Props>(function AssemblyV
         <CameraRig target={target} bridge={bridge} explode={props.explode} size={size} />
         <Scene {...props} centre={centre} bridge={bridge} twoStage={twoStage} />
         <Floor y={floorY} size={size} />
+        {annotationSets.length > 0 && (
+          <Projector
+            sets={annotationSets}
+            model={model}
+            centre={centre}
+            explode={props.explode}
+            twoStage={twoStage}
+            hiddenIds={props.hiddenIds}
+            layout={layout}
+            onChange={setScreen}
+          />
+        )}
       </Canvas>
+      {annotationSets.length > 0 && <AnnotationOverlay data={screen} width={viewSize.w} height={viewSize.h} />}
     </View>
   );
 });
@@ -402,7 +437,7 @@ function Floor({ y, size }: { y: number; size: number }) {
 }
 
 function Scene(props: Props & { centre: Vec3; bridge: React.MutableRefObject<{ group?: THREE.Group }>; twoStage: boolean }) {
-  const { model, explode, selectedId, highlightIds, fadedIds, hiddenIds, dimensions, centre, bridge, twoStage, tiltAngle = 0 } = props;
+  const { model, explode, selectedId, highlightIds, fadedIds, hiddenIds, bridge, centre, twoStage, tiltAngle = 0 } = props;
   return (
     <>
       <group scale={MIRROR} ref={(g) => { if (g) bridge.current.group = g; }}>
@@ -419,9 +454,6 @@ function Scene(props: Props & { centre: Vec3; bridge: React.MutableRefObject<{ g
             tiltAngle={p.tilt ? tiltAngle : 0}
           />
         ))}
-      </group>
-      <group scale={MIRROR}>
-        {dimensions?.map((d, i) => <DimensionLine key={i} dim={d} centre={centre} />)}
       </group>
     </>
   );
@@ -552,15 +584,68 @@ function PartMesh({ part, centre, offset, hidden, faded, highlighted, selected, 
   );
 }
 
-function DimensionLine({ dim, centre }: { dim: Dimension; centre: Vec3 }) {
-  const geom = useMemo(() => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute([...toModel(dim.from, centre), ...toModel(dim.to, centre)], 3));
-    return g;
-  }, [dim, centre[0], centre[1], centre[2]]);
-  return (
-    <lineSegments geometry={geom}>
-      <lineBasicMaterial color={HIGHLIGHT} />
-    </lineSegments>
-  );
+/**
+ * Projects annotation points to view pixels after the camera moves each frame,
+ * and hands them to the overlay only when something moved, so a still view
+ * doesn't re-render.
+ */
+function Projector({ sets, model, centre, explode, twoStage, hiddenIds, layout, onChange }: {
+  sets: AnnotationSet[]; model: AssemblyModel; centre: Vec3; explode: number; twoStage: boolean;
+  hiddenIds?: Set<string>; layout: React.MutableRefObject<{ w: number; h: number }>;
+  onChange: (s: ScreenAnnotations) => void;
+}) {
+  const { camera } = useThree();
+  const last = useRef<number[]>([]);
+  const byId = useMemo(() => new Map(model.parts.map((p) => [p.id, p])), [model]);
+  const v = useMemo(() => new THREE.Vector3(), []);
+  useFrame(() => {
+    const { w, h } = layout.current;
+    camera.updateMatrixWorld();
+    const sig: number[] = [];
+    /** Screen point of a model point moved with a part's explode offset; null when behind the camera. */
+    const toPx = (p: Vec3, o: Vec3): Pt | null => {
+      v.set(...toScene([p[0] + o[0], p[1] + o[1], p[2] + o[2]], centre)).project(camera);
+      if (v.z > 1 || v.z < -1) return null;
+      const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
+      sig.push(x, y);
+      return [x, y];
+    };
+    const offsetOf = (partId?: string): Vec3 | null => {
+      if (!partId) return [0, 0, 0];
+      const part = byId.get(partId);
+      if (!part || hiddenIds?.has(partId)) return null;
+      return explodeOffset(part, explode, twoStage);
+    };
+    const out: ScreenAnnotations = { dims: [], callouts: [], centre: toPx([centre[0], centre[1], centre[2]], [0, 0, 0]) ?? [w / 2, h / 2] };
+    sets.forEach((set, si) => {
+      set.dimensions.forEach((d, i) => {
+        const opacity = rangeOpacity(d.range, explode);
+        const o = opacity > 0 ? offsetOf(d.partId) : null;
+        if (!o) return;
+        const off = d.offset ?? [0, 0, 0];
+        const p0 = toPx(d.from, o), p1 = toPx(d.to, o);
+        const a = toPx([d.from[0] + off[0], d.from[1] + off[1], d.from[2] + off[2]], o);
+        const b = toPx([d.to[0] + off[0], d.to[1] + off[1], d.to[2] + off[2]], o);
+        if (!p0 || !p1 || !a || !b) return;
+        sig.push(opacity);
+        out.dims.push({ key: `${si}-${i}`, tone: set.tone, label: d.label, opacity, p0, p1, a, b });
+      });
+      set.callouts.forEach((c) => {
+        const opacity = rangeOpacity(c.range, explode);
+        const o = opacity > 0 ? offsetOf(c.partId) : null;
+        const p = o && toPx(c.at, o);
+        if (!p) return;
+        sig.push(opacity);
+        out.callouts.push({ key: `${si}-${c.id}`, label: c.label, detail: c.detail, opacity, p });
+      });
+    });
+    const prev = last.current;
+    const moved = prev.length !== sig.length || sig.some((x, i) => Math.abs(x - prev[i]) > 0.3);
+    if (!moved) return;
+    last.current = sig;
+    onChange(out);
+  });
+  // a new set of annotations (toggle, step, selection) must redraw even if no point moved
+  useEffect(() => { last.current = []; }, [sets]);
+  return null;
 }
