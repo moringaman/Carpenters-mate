@@ -4,6 +4,8 @@ import {
   AssemblyModel,
   BuildResult,
   BuildStep,
+  Callout,
+  Dimension,
   Feature,
   StepGuide,
   Joint,
@@ -14,7 +16,8 @@ import {
   woodSpeciesOptions,
 } from '@carpenters-mate/shared-types';
 import { InputError, pickAdvanced, resolveInputs } from '../inputs';
-import { buttJoin, joinSelect, joinWording, pickJoin } from '../joinery';
+import { buttJoin, JOIN_LABELS, joinSelect, joinWording, pickJoin } from '../joinery';
+import { APART, boxDimensions, calloutOn, SUBASSEMBLIES_OUT, TOGETHER } from '../annotations';
 import { beforeYouStart, CHECK, finishSteps, frameJoinGuide, guide, SAFETY } from '../guidance';
 import type { JoinMethod } from '@carpenters-mate/shared-types';
 import {
@@ -956,11 +959,56 @@ export class BoxSashWindow implements Template {
       },
     ];
 
+    // ── Measurements and labels for the viewer ─────────────────────────────
+    const byId = (id: string) => parts.find((p) => p.id === id)!;
+    const gap = Math.round(Math.max(W, H) * 0.06);
+    const tsY0 = top.yb, bsY0 = bot.yb;
+    const dimensions: Dimension[] = [
+      // with the window together: the overall sizes and the opening
+      // (width and height on the face of the outer linings; the depth includes the cill nose)
+      ...boxDimensions([0, 0, zf], [W, H, zf], { gap, range: TOGETHER, names: { width: 'overall width', height: 'overall height' } }),
+      { from: [W, 0, 0], to: [W, 0, depth], offset: [gap, 0, 0], label: `${depth} overall depth`, range: TOGETHER },
+      { from: [x0, Ht, zf], to: [x1, Ht, zf], offset: [0, -gap * 0.9, 0], label: `${x1 - x0} between pulley stiles`, range: TOGETHER },
+      // sashes out of the frame: each sash's size, and the box depth
+      { from: [sx0, tsY0 + hs, zTop], to: [sx1, tsY0 + hs, zTop], offset: [0, gap * 0.6, 0], label: `${r0(sashW)} sash width`, partId: top.upperId, range: SUBASSEMBLIES_OUT },
+      { from: [sx0, tsY0, zTop], to: [sx0, tsY0 + hs, zTop], offset: [-gap * 0.6, 0, 0], label: `${r0(hs)} top sash`, partId: 'ts-stile-l', range: SUBASSEMBLIES_OUT },
+      { from: [sx1, bsY0, zBot + T], to: [sx1, bsY0 + hs, zBot + T], offset: [gap * 0.6, 0, 0], label: `${r0(hs)} bottom sash`, partId: 'bs-stile-r', range: SUBASSEMBLIES_OUT },
+      { from: [x1, cT, zb], to: [x1, cT, zb + D], offset: [0, -gap * 0.5, 0], label: `${D} pulley stile width`, partId: 'ps-r', range: SUBASSEMBLIES_OUT },
+      // everything apart: tenons and weights
+      ...(isMT ? [{ from: [sx0 + sw - tl, Ht, zTop], to: [sx0 + sw, Ht, zTop], offset: [0, gap * 0.5, 0], label: `${tl} tenon`, partId: top.upperId, range: APART } as Dimension] : []),
+      { from: [bl + 4, cT + 20, zb], to: [bl + 4, cT + 20 + wlTop, zb], offset: [-gap * 0.5, 0, 0], label: `${wlTop} weight`, partId: 'wt-top-l', range: APART },
+    ];
+    const sashLabel = (kg: number) => `${r0(sashW)} × ${r0(hs)} × ${T}, about ${kg.toFixed(1)} kg glazed`;
+    const middlePane = (ids: string[]) => byId(ids[Math.floor(ids.length / 2)]);
+    const callouts: Callout[] = [
+      // together, as seen from outside
+      calloutOn(byId('cill'), 'Cill', { at: [0.8, 1, 0.3], detail: `${cT} mm thick, weathered ${d.cillSlope}° to shed water`, range: TOGETHER }),
+      calloutOn(byId('ol-r'), 'Outer lining', { at: [0.5, 0.7, 0], detail: `Stands ${d.liningLip} mm proud to stop the top sash`, range: TOGETHER }),
+      calloutOn(byId(top.lowerId), 'Meeting rails', { at: [0.3, 0.5, 0], detail: `${mrW} mm wide, meet when both sashes close`, range: TOGETHER }),
+      ...(horn > 0 ? [{ id: 'c-horn', at: [sx1 - sw / 2, tsY0 - horn / 2, zTop] as Vec3, label: 'Horn', detail: `${horn} mm, runs past the meeting rail`, partId: 'ts-stile-r', range: TOGETHER }] : []),
+      calloutOn(middlePane(bot.paneIds), sealed ? 'Sealed unit' : 'Glass', { at: [0.5, 0.5, 0], detail: `${r0(bot.gW)} × ${r0(bot.gH)}, ${glassSpec}`, range: TOGETHER }),
+      // sashes out: the box frame and its beads
+      calloutOn(byId('ts-stile-l'), 'Top sash', { at: [0, 0.75, 0], detail: sashLabel(topKg), range: SUBASSEMBLIES_OUT }),
+      calloutOn(byId('bs-stile-l'), 'Bottom sash', { at: [0.5, 0.6, 0], detail: sashLabel(botKg), range: SUBASSEMBLIES_OUT }),
+      calloutOn(byId('pulley-tr'), 'Sash pulley', { at: [0, 0.5, 0.5], detail: '2" axle pulley, one per cord', range: SUBASSEMBLIES_OUT }),
+      calloutOn(byId('pb-r'), 'Parting bead', { at: [0, 0.45, 0.5], detail: `${pbW} × ${pbT}, sits in an ${pbGroove} mm groove`, range: SUBASSEMBLIES_OUT }),
+      calloutOn(byId('pocket-r'), 'Pocket piece', { at: [0, 0.5, 0.5], detail: 'Unscrews to get the weights in', range: SUBASSEMBLIES_OUT }),
+      // apart: the joints and the weights
+      {
+        id: 'c-corner', at: isMT ? [sx0 + sw - tl / 2, Ht - rw / 2, zTop + T / 2] : [sx0 + sw, Ht - rw / 2, zTop + T / 2], partId: top.upperId, range: APART,
+        label: isMT ? 'Mortise and tenon' : `${JOIN_LABELS[join]} corner`,
+        detail: isMT ? `${tl} long × ${Math.round(T / 3)} thick, haunched into the stile` : 'Rail cut to shoulder length, butt joined to the stile',
+      },
+      calloutOn(byId('wt-top-l'), 'Sash weights', { at: [1, 0.6, 0], detail: `${(topKg / 2).toFixed(1)} kg each (top sash), ${(botKg / 2).toFixed(1)} kg (bottom)`, range: APART }),
+      calloutOn(byId('slip-r'), 'Parting slip', { at: [1, 0.5, 0.5], detail: 'Keeps the two weights apart', range: APART }),
+    ];
+
     return {
       templateId: this.id,
       overall: { width: W, height: H, depth },
       parts,
       joints,
+      annotations: { dimensions, callouts },
       steps: finishSteps(this.id, steps),
       beforeYouStart: beforeYouStart([
         'A box sash is an advanced project. If you are replacing a window, measure the old one carefully and keep it until the new one is in: it is your best reference.',

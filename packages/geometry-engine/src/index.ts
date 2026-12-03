@@ -19,3 +19,4 @@ export { BACK_BEDDING, DEFAULT_GLAZING, GLAZING, MIN_BACK_UPSTAND, SASH_STOCK, g
 export type { GlazingSpec } from './glazing';
 export { CHECK, GLOSSARY, SAFETY, beforeYouStart, carcassJoinGuide, finishSteps, frameJoinGuide, guide, termsIn } from './guidance';
 export type { JoinGuideOpts } from './guidance';
+export { APART, SUBASSEMBLIES_OUT, TOGETHER, boxDimensions, calloutOn, partDimensions, pointOn } from './annotations';
