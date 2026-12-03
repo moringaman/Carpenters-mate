@@ -10,6 +10,7 @@ import type { CostEstimate, PartCost } from "@carpenters-mate/pricing-engine";
 
 import { AssemblyViewer, ViewerHandle, colorFor, explodeOffset } from "../components/model/AssemblyViewer";
 import { Slider } from "../components/model/Slider";
+import { PlanDrawing } from "../components/model/PlanDrawing";
 import { BeforeYouStart, StepGuideDetail, useDetailLevel } from "../components/model/StepGuide";
 import { SizeFields } from "../components/SizeFields";
 import { useTheme } from "../theme";
@@ -28,6 +29,8 @@ export type ModelParams = {
   templateId?: string;
   inputs?: Record<string, number>;
   selects?: Record<string, string>;
+  /** Open on the 3D model (default) or the 2D plan. */
+  view?: "3d" | "2d";
 };
 
 type Props = { route: RouteProp<{ Model: ModelParams | undefined }, "Model"> };
@@ -101,6 +104,9 @@ export default function ModelScreen({ route }: Props) {
   const [tilt, setTilt] = useState(0.2);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<PanelTab>("parts");
+  /** The design is shown as a 3D model or as a 2D plan; the panel beside it is the same for both. */
+  const [view, setView] = useState<"3d" | "2d">(route.params?.view ?? "3d");
+  const is2D = view === "2d";
   const [stepIdx, setStepIdx] = useState(0);
   const [level, setLevel] = useDetailLevel();
   const [preset, setPreset] = useState<CameraPreset>("iso");
@@ -162,12 +168,14 @@ export default function ModelScreen({ route }: Props) {
   // a step with setting out is framed on the parts that carry it, close enough to read the measurements
   const setOutIds = () => (showSizes && model && step ? stepSettingOut(model, step).parts.map((p) => p.partId) : []);
   useEffect(() => {
-    if (!step) return;
+    if (view !== "3d") return;
+    // back from the 2D plan the viewer starts afresh: put the camera where the buttons say it is
+    if (!step) { viewer.current?.setPreset(preset); return; }
     goPreset(step.camera, stepFocus());
     const ids = setOutIds();
     // lifted clear of the Explode panel along the bottom of the view
     if (ids.length) viewer.current?.frameParts(ids, { lift: 0.25 });
-  }, [step?.n, showSizes]);
+  }, [step?.n, showSizes, view]);
   useEffect(() => {
     if (framedId) frameTarget(framedId, true);
     else if (setOutIds().length) viewer.current?.frameParts(setOutIds(), { keepDistance: true, lift: 0.25 });
@@ -247,6 +255,14 @@ export default function ModelScreen({ route }: Props) {
   // ── Viewport ────────────────────────────────────────────────────────────
   const viewport = (
     <View style={[wide ? { flex: 0.66 } : { height: Math.max(320, height * 0.5) }, { margin: spacing.md, marginRight: wide ? 0 : spacing.md, borderRadius: radii.xl, overflow: "hidden", borderWidth: 1, borderColor: colors.glassBorder, ...shadows.md }]}>
+      {is2D ? (
+        // below the toolbar, which floats over the top of the view
+        <View style={[styles.fill, { paddingTop: 96 }]}>
+          <View style={styles.fill}>
+            <PlanDrawing model={model} selectedId={selectedId} onSelect={onSelect} highlightIds={highlightIds} fadedIds={fadedIds} hiddenIds={hiddenIds} />
+          </View>
+        </View>
+      ) : (
       <View style={styles.fill}>
         <AssemblyViewer
           ref={viewer}
@@ -265,8 +281,9 @@ export default function ModelScreen({ route }: Props) {
           onZoomChange={setZoom}
         />
       </View>
+      )}
       {/* Zoom controls: big targets for a tablet */}
-      <View pointerEvents="box-none" style={[styles.zoomCol, { top: spacing.md, right: spacing.md }]}>
+      {!is2D && <View pointerEvents="box-none" style={[styles.zoomCol, { top: spacing.md, right: spacing.md }]}>
         <ZoomButton label="+" onPress={() => viewer.current?.zoomBy(1.5)} accessibilityLabel="Zoom in" />
         <ZoomButton label="−" onPress={() => viewer.current?.zoomBy(1 / 1.5)} accessibilityLabel="Zoom out" />
         <ZoomButton label="Fit" small onPress={() => { setFramedId(null); viewer.current?.fit(); }} accessibilityLabel="Fit the whole model" />
@@ -275,25 +292,32 @@ export default function ModelScreen({ route }: Props) {
             {zoom >= 1000 ? `${(zoom / 100).toFixed(0)}×` : `${zoom}%`}
           </Text>
         </View>
-      </View>
+      </View>}
       {/* Overlay toolbar */}
       <View pointerEvents="box-none" style={[styles.overlayTop, { padding: spacing.md }]}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm }}>
         <IconButton icon="←" accessibilityLabel="Back" onPress={() => navigation.goBack()} />
         <PillTabs
+          size="sm"
+          tabs={[{ id: "3d", label: "3D" }, { id: "2d", label: "2D plan" }] as { id: "3d" | "2d"; label: string }[]}
+          value={view}
+          onChange={(v) => setView(v as "3d" | "2d")}
+          style={{ backgroundColor: colors.glassStrong }}
+        />
+        {!is2D && <PillTabs
           size="sm"
           tabs={(["front", "back", "top", "iso"] as CameraPreset[]).map((p) => ({ id: p, label: p[0].toUpperCase() + p.slice(1) }))}
           value={preset as CameraPreset}
           onChange={(p) => goPreset(p)}
           style={{ backgroundColor: "rgba(255,255,255,0.55)" }}
-        />
+        />}
         <CostChip estimate={pricing.estimate} loading={pricing.isLoading} active={tab === "cost"} onPress={() => setTab("cost")} />
         </View>
         <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs, marginTop: 8, marginLeft: 6 }}>
-          Drag to orbit · pinch or double-tap to zoom · two fingers to pan · tap a part
+          {is2D ? "Front and side (front of the work on the left), to scale, in mm · tap a part for its sizes" : "Drag to orbit · pinch or double-tap to zoom · two fingers to pan · tap a part"}
         </Text>
       </View>
-      <View onLayout={(e) => { const l = e.nativeEvent.layout; setPanelRect({ x: l.x, y: l.y, w: l.width, h: l.height }); }} style={[styles.overlayBottom, { margin: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, borderRadius: radii.xl, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassBorder, ...shadows.md }]}>
+      {!is2D && <View onLayout={(e) => { const l = e.nativeEvent.layout; setPanelRect({ x: l.x, y: l.y, w: l.width, h: l.height }); }} style={[styles.overlayBottom, { margin: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, borderRadius: radii.xl, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassBorder, ...shadows.md }]}>
         {(model.annotations || inSteps) && (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginBottom: spacing.sm }}>
             <ToggleChip label="Measurements" icon="↔" on={showSizes} onPress={() => setShowSizes(!showSizes)} />
@@ -314,7 +338,7 @@ export default function ModelScreen({ route }: Props) {
             <Slider value={tilt} onChange={setTilt} color={colors.amber[500]} trackColor={colors.peach[200]} />
           </>
         )}
-      </View>
+      </View>}
     </View>
   );
 
