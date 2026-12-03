@@ -67,18 +67,26 @@ function featureBox(part: PartInstance, f: Feature): { x: [number, number]; y: [
 export interface PartSettingOut {
   /** One line per feature (holes in a row are grouped). */
   lines: string[];
-  /** Dimensions for the 3D view, on the part (they follow it as the model explodes). */
+  /** Dimensions for the 3D view, on the part (they follow it as the model explodes), most important first. */
   dimensions: Dimension[];
 }
 
+/** How much a dimension matters when a step has room for only some: 0 the cut size, 1 where the joints go, 2 the rest. */
+type Ranked = Dimension & { rank: number };
+
 /** Setting out for one part: every feature located from the part's ends, edges and faces. */
 export function partSettingOut(part: PartInstance): PartSettingOut {
+  const { lines, dimensions } = ranked(part);
+  return { lines, dimensions: dimensions.map(({ rank: _rank, ...d }) => d) };
+}
+
+function ranked(part: PartInstance): { lines: string[]; dimensions: Ranked[] } {
   const L = part.size.length, W = part.size.width, T = part.size.thickness;
   const endA = sideName(part, [-1, 0, 0]), endB = sideName(part, [1, 0, 0]);
   const edgeA = sideName(part, [0, -1, 0]), edgeB = sideName(part, [0, 1, 0]);
   const faceA = sideName(part, [0, 0, -1]), faceB = sideName(part, [0, 0, 1]);
   const lines: string[] = [];
-  const dimensions: Dimension[] = [];
+  const dimensions: Ranked[] = [];
 
   /** World point of a local point on this part. */
   const world = (p: Vec3): Vec3 => {
@@ -89,15 +97,21 @@ export function partSettingOut(part: PartInstance): PartSettingOut {
   /** A dimension between two local points, drawn `gap` mm out along a local direction. */
   // dimensions measured out the same side are stacked one beyond the other, like a drawing's baseline dimensions
   const levels = new Map<string, number>();
-  const dim = (a: Vec3, b: Vec3, out: Vec3, label: string) => {
+  const big = Math.max(L, W);
+  const dim = (a: Vec3, b: Vec3, out: Vec3, label: string, rank = 1) => {
     const dir = [0, 1, 2].map((i) => Math.sign(Math.round(b[i] - a[i]))).join();
     const key = `${out.join()}|${dir}`;
     const level = levels.get(key) ?? 0;
     levels.set(key, level + 1);
-    const gap = 20 + level * 24;
+    // spaced for the part's size, so stacked lines stay apart on screen when the whole model is in view
+    const gap = Math.max(20, big * 0.04) + level * Math.max(24, big * 0.035);
     const o = localDir([out[0] * gap, out[1] * gap, out[2] * gap]);
-    dimensions.push({ from: world(a), to: world(b), offset: o.map(r1) as Vec3, label, partId: part.id });
+    dimensions.push({ from: world(a), to: world(b), offset: o.map(r1) as Vec3, label, partId: part.id, rank });
   };
+
+  // the cut size first: length along the bottom edge, width across the left end
+  dim([-L / 2, -W / 2, 0], [L / 2, -W / 2, 0], [0, -1, 0], `${fmt(L)} long`, 0);
+  dim([-L / 2, -W / 2, 0], [-L / 2, W / 2, 0], [-1, 0, 0], `${fmt(W)} wide`, 0);
 
   const along = (x0: number, x1: number) =>
     x1 - x0 >= L - 0.5 ? 'full length' : `${fmt(x0 + L / 2)} from the ${endA} end, ${fmt(L / 2 - x1)} from the ${endB} end`;
@@ -169,7 +183,11 @@ export function partSettingOut(part: PartInstance): PartSettingOut {
     lines.push(`${name} ${where}: ${full ? `${fmt(fw)} wide${deep}, full length` : `${size}, ${along(b.x[0], b.x[1])}`}`);
     if (!full) {
       const start = b.x[0] + L / 2;
-      if (start > 0.5) dim([-L / 2, lineY, lineZ], [b.x[0], lineY, lineZ], out, fmt(start));
+      // from the nearer end, as you would mark it
+      const fromEnd = L / 2 - b.x[1];
+      if (start <= fromEnd) {
+        if (start > 0.5) dim([-L / 2, lineY, lineZ], [b.x[0], lineY, lineZ], out, `${fmt(start)} to ${name.toLowerCase()}`);
+      } else if (fromEnd > 0.5) dim([L / 2, lineY, lineZ], [b.x[1], lineY, lineZ], out, `${fmt(fromEnd)} to ${name.toLowerCase()}`);
       dim([b.x[0], lineY, lineZ], [b.x[1], lineY, lineZ], out, `${fmt(fl)} ${name.toLowerCase()}`);
     }
   });
@@ -184,7 +202,7 @@ export function partSettingOut(part: PartInstance): PartSettingOut {
       const end = s < 0 ? endA : endB;
       const ys = [...new Set(centres.map((c) => r1(c[1] + W / 2)))].sort((a, b) => a - b);
       lines.push(`${head} in the ${end} end, centred on the thickness, at ${ys.map(fmt).join(', ')} from the ${edgeA} edge`);
-      ys.forEach((y) => dim([s * L / 2, -W / 2, 0], [s * L / 2, y - W / 2, 0], [s, 0, 0], fmt(y)));
+      ys.forEach((y, i) => dim([s * L / 2, -W / 2, 0], [s * L / 2, y - W / 2, 0], [s, 0, 0], i === 0 ? `${fmt(y)} to ${what.toLowerCase()}` : fmt(y), i === 0 ? 1 : 2));
       continue;
     }
     const uniq = (v: number[]) => [...new Set(v.map(r1))].sort((a, b) => a - b);
@@ -209,12 +227,26 @@ export function partSettingOut(part: PartInstance): PartSettingOut {
     const lineY = onEdge ? (f.face === 'edge-top' ? W / 2 : -W / 2) : across[0] - W / 2;
     const lineZ = onEdge ? across[0] - T / 2 : f.face === 'face' ? T / 2 : -T / 2;
     const out: Vec3 = onEdge ? [0, f.face === 'edge-top' ? 1 : -1, 0] : [0, 0, f.face === 'face' ? 1 : -1];
-    xs.forEach((x) => dim([-L / 2, lineY, lineZ], [x - L / 2, lineY, lineZ], out, fmt(x)));
+    // the first hole from the end, then the spacing to the next; the rest only if there is room
+    const label = what.toLowerCase();
+    const pitch = xs.length > 1 ? xs[1] - xs[0] : 0;
+    const even = xs.length > 2 && xs.every((v, j) => j === 0 || Math.abs(v - xs[j - 1] - pitch) < 0.6);
+    xs.forEach((x, i) => {
+      // an even row reads from the first hole and the centres; the rest add only clutter
+      if (even && i > 1) return;
+      if (i === 1) {
+        const p = x - xs[0];
+        dim([xs[0] - L / 2, lineY, lineZ], [x - L / 2, lineY, lineZ], out, even ? `${fmt(p)} centres` : fmt(p), 1);
+        return;
+      }
+      dim([-L / 2, lineY, lineZ], [x - L / 2, lineY, lineZ], out, i === 0 ? `${fmt(x)} to ${label}` : fmt(x), i === 0 ? 1 : 2);
+    });
     if (!onEdge) {
       const x = xs[0] - L / 2;
-      across.forEach((y) => { if (y > 0.5) dim([x, -W / 2, lineZ], [x, y - W / 2, lineZ], out, fmt(y)); });
+      across.forEach((y, i) => { if (y > 0.5) dim([x, -W / 2, lineZ], [x, y - W / 2, lineZ], out, i === 0 ? `${fmt(y)} in` : fmt(y), i === 0 ? 1 : 2); });
     }
   }
+  dimensions.sort((a, b) => a.rank - b.rank);
   return { lines, dimensions };
 }
 
@@ -224,8 +256,8 @@ export interface StepSettingOut {
   dimensions: Dimension[];
 }
 
-/** Most setting-out dimensions drawn in the 3D view for one step, so it stays readable. */
-const MAX_STEP_DIMS = 14;
+/** Most setting-out dimensions drawn in the 3D view for one step, so it stays readable: the cut sizes and joint positions come first. */
+const MAX_STEP_DIMS = 18;
 
 /**
  * Setting out for a build step: the joints and cuts on the parts it adds (or,
@@ -239,15 +271,22 @@ export function stepSettingOut(model: AssemblyModel, step: BuildStep): StepSetti
   const bySpec = new Map<string, PartInstance[]>();
   for (const p of inStep) bySpec.set(p.partSpecId, [...(bySpec.get(p.partSpecId) ?? []), p]);
   const parts: StepSettingOut['parts'] = [];
-  const dimensions: Dimension[] = [];
+  const dimensions: Ranked[] = [];
   for (const group of bySpec.values()) {
     const first = group[0];
-    const s = partSettingOut(first);
+    const s = ranked(first);
     if (!s.lines.length) continue;
     const shape = (p: PartInstance) => p.features.map((f) => `${f.type}:${f.face}`).sort().join(',');
     const mirrored = group.some((p) => shape(p) !== shape(first));
     parts.push({ partId: first.id, name: first.specName ?? first.name, qty: group.length, lines: s.lines, mirrored });
-    dimensions.push(...s.dimensions);
+    // leave out a cut length the step already draws (e.g. "581 sash height")
+    const drawn = step.dimensions.map((d) => Math.hypot(...d.to.map((v, i) => v - d.from[i])));
+    const already = (d: Dimension) =>
+      (d.label.endsWith(' long') && drawn.some((len) => Math.abs(len - first.size.length) < 1.5)) ||
+      (d.label.endsWith(' wide') && drawn.some((len) => Math.abs(len - first.size.width) < 1.5));
+    dimensions.push(...s.dimensions.filter((d) => !already(d)));
   }
-  return { parts, dimensions: dimensions.slice(0, MAX_STEP_DIMS) };
+  // every part's cut size and joint positions before any part's extras (the sort keeps part order within a rank)
+  dimensions.sort((a, b) => a.rank - b.rank);
+  return { parts, dimensions: dimensions.slice(0, MAX_STEP_DIMS).map(({ rank: _rank, ...d }) => d) };
 }

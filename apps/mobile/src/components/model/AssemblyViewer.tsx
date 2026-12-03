@@ -100,7 +100,7 @@ export type ViewerHandle = {
    * Frame parts close up (at their exploded positions). With `keepDistance`
    * only the look-at point moves, e.g. to follow a part as the model explodes.
    */
-  frameParts: (ids: string[], opts?: { keepDistance?: boolean }) => void;
+  frameParts: (ids: string[], opts?: { keepDistance?: boolean; /** Raise the parts on screen by this fraction of their size. */ lift?: number }) => void;
   /** Frame one feature of a part close up, e.g. a tenon and its shoulder. */
   frameFeature: (partId: string, featureIndex: number, opts?: { keepDistance?: boolean }) => void;
 };
@@ -184,11 +184,12 @@ export const AssemblyViewer = forwardRef<ViewerHandle, Props>(function AssemblyV
     });
   };
 
-  const frameBox = (min: THREE.Vector3, max: THREE.Vector3, keepDistance?: boolean) => {
+  const frameBox = (min: THREE.Vector3, max: THREE.Vector3, keepDistance?: boolean, lift = 0) => {
     const c = min.clone().add(max).multiplyScalar(0.5);
     const r = Math.max(0.004, min.distanceTo(max) / 2);
     const t = target.current;
-    setOrbit({ ...t, target: [c.x, c.y, c.z], radius: keepDistance ? t.radius : fitDistance(r, layout.current.w / layout.current.h) * 1.15, fixed: true });
+    // `lift` raises the parts on screen (a fraction of their size), e.g. clear of controls along the bottom
+    setOrbit({ ...t, target: [c.x, c.y - r * lift, c.z], radius: keepDistance ? t.radius : fitDistance(r, layout.current.w / layout.current.h) * (1.15 + lift), fixed: true });
   };
 
   useImperativeHandle(ref, () => ({
@@ -211,7 +212,7 @@ export const AssemblyViewer = forwardRef<ViewerHandle, Props>(function AssemblyV
           max.max(new THREE.Vector3(...s).addScalar(grow * S));
         }
       }
-      frameBox(min, max, opts?.keepDistance);
+      frameBox(min, max, opts?.keepDistance, opts?.lift);
     },
     frameFeature: (partId, idx, opts) => {
       const p = model.parts.find((x) => x.id === partId);

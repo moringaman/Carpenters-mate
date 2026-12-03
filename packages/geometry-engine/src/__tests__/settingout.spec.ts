@@ -19,6 +19,24 @@ describe.each(templates.map((t) => [t.id, t] as const))('setting out (%s)', (_id
     }
   });
 
+  it("draws each part's cut size and where its joints go before any extras", () => {
+    for (const step of m.steps) {
+      const so = stepSettingOut(m, step);
+      for (const p of so.parts) {
+        const own = so.dimensions.filter((d) => d.partId === p.partId);
+        const len = m.parts.find((x) => x.id === p.partId)!.size.length;
+        const inStep = step.dimensions.some((d) => Math.abs(Math.hypot(...d.to.map((v, i) => v - d.from[i])) - len) < 1.5);
+        expect(own.some((d) => d.label.endsWith(' long')) || inStep).toBe(true);
+        const wid = m.parts.find((x) => x.id === p.partId)!.size.width;
+        const wideInStep = step.dimensions.some((d) => Math.abs(Math.hypot(...d.to.map((v, i) => v - d.from[i])) - wid) < 1.5);
+        expect(own.some((d) => d.label.endsWith(' wide')) || wideInStep).toBe(true);
+      }
+      // the cut sizes come first
+      const sizes = so.dimensions.filter((d) => / (long|wide)$/.test(d.label)).length;
+      expect(so.dimensions.slice(0, sizes).every((d) => / (long|wide)$/.test(d.label))).toBe(true);
+    }
+  });
+
   it('gives a line for every joint or cut on the parts that have them', () => {
     const counted = m.steps.flatMap((s) => stepSettingOut(m, s).parts.map((p) => p.partId));
     expect(counted.length).toBeGreaterThan(0);
@@ -36,6 +54,8 @@ describe('setting out values', () => {
     const stile = partSettingOut(m.parts.find((p) => p.id === 'ts-stile-l')!).lines;
     // meeting rail 56 wide: 42 mm tenon, so the mortise starts 7 mm in
     expect(stile.some((l) => l.startsWith('Mortise') && l.includes('42 long') && l.includes('7 from the bottom end'))).toBe(true);
+    const drawn = partSettingOut(m.parts.find((p) => p.id === 'ts-stile-l')!).dimensions.map((d) => d.label);
+    expect(drawn).toEqual(expect.arrayContaining(['7 to mortise', '42 mortise']));
     const rail = partSettingOut(m.parts.find((p) => p.id === 'ts-rail-top')!).lines;
     expect(rail.filter((l) => l.startsWith('Tenon') && l.includes('38 long')).length).toBe(2);
   });

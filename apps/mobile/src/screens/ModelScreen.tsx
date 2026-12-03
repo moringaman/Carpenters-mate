@@ -108,7 +108,9 @@ export default function ModelScreen({ route }: Props) {
   /** Part the camera is framed on ("Zoom to part"); followed as the model explodes. */
   const [framedId, setFramedId] = useState<string | null>(null);
   /** Viewer toggles: dimension lines, and labelled callouts. */
-  const [showSizes, setShowSizes] = useState(false);
+  const [showModelSizes, setShowModelSizes] = useState(false);
+  /** In the build steps the setting out is drawn on the parts from the start. */
+  const [showStepSizes, setShowStepSizes] = useState(true);
   const [showLabels, setShowLabels] = useState(false);
   /** Where the explode panel sits over the 3D view, so labels keep out from under it. */
   const [panelRect, setPanelRect] = useState<{ x: number; y: number; w: number; h: number } | undefined>();
@@ -132,6 +134,8 @@ export default function ModelScreen({ route }: Props) {
   const steps = model?.steps ?? [];
   useEffect(() => { if (stepIdx > 0 && stepIdx >= steps.length) setStepIdx(Math.max(0, steps.length - 1)); }, [steps.length]);
   const inSteps = tab === "steps" && steps.length > 0;
+  const showSizes = inSteps ? showStepSizes : showModelSizes;
+  const setShowSizes = (on: boolean) => (inSteps ? setShowStepSizes(on) : setShowModelSizes(on));
   const step = inSteps ? steps[stepIdx] : undefined;
 
   const goPreset = (p: CameraPreset, focus?: Vec3) => { setPreset(p); setFramedId(null); viewer.current?.setPreset(p, focus); };
@@ -155,9 +159,18 @@ export default function ModelScreen({ route }: Props) {
     const o = explodeOffset(near, explode, twoStage);
     return [f[0] + o[0], f[1] + o[1], f[2] + o[2]];
   };
-  useEffect(() => { if (step) goPreset(step.camera, stepFocus()); }, [step?.n]);
+  // a step with setting out is framed on the parts that carry it, close enough to read the measurements
+  const setOutIds = () => (showSizes && model && step ? stepSettingOut(model, step).parts.map((p) => p.partId) : []);
+  useEffect(() => {
+    if (!step) return;
+    goPreset(step.camera, stepFocus());
+    const ids = setOutIds();
+    // lifted clear of the Explode panel along the bottom of the view
+    if (ids.length) viewer.current?.frameParts(ids, { lift: 0.25 });
+  }, [step?.n, showSizes]);
   useEffect(() => {
     if (framedId) frameTarget(framedId, true);
+    else if (setOutIds().length) viewer.current?.frameParts(setOutIds(), { keepDistance: true, lift: 0.25 });
     else if (step?.focus) viewer.current?.setPreset(step.camera, stepFocus());
   }, [explode]);
 
