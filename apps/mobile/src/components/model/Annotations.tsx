@@ -69,7 +69,7 @@ type PlacedCallout = ScreenCallout & { elbow: Pt; end: Pt; side: 1 | -1; top: nu
  * Put each callout's label out from the middle of the model, beside the point
  * it marks, then push labels on the same side apart so none overlap.
  */
-export function layoutCallouts(callouts: ScreenCallout[], centre: Pt, w: number, h: number, obstacles: Rect[] = []): PlacedCallout[] {
+export function layoutCallouts(callouts: ScreenCallout[], centre: Pt, w: number, h: number, obstacles: Rect[] = [], blocked?: Rect): PlacedCallout[] {
   const placed = callouts.map((c): PlacedCallout => {
     let dx = c.p[0] - centre[0], dy = c.p[1] - centre[1];
     const len = Math.hypot(dx, dy);
@@ -101,11 +101,16 @@ export function layoutCallouts(callouts: ScreenCallout[], centre: Pt, w: number,
       const minTop = prev.top + prev.h + 4;
       if (cur.top < minTop) cur.top = minTop;
     }
-    // keep the column on screen: if it runs off the bottom, slide it up
-    const last = col[col.length - 1];
-    if (last && last.top + last.h > h - 4) {
-      const shift = last.top + last.h - (h - 4);
-      col.forEach((c) => { c.top = Math.max(4, c.top - shift); });
+    // keep the column on screen and clear of the controls panel: walk up from the bottom
+    const xSpan = (c: PlacedCallout): [number, number] => (side === 1 ? [c.end[0], c.end[0] + c.w] : [c.end[0] - c.w, c.end[0]]);
+    const crossX = (a: [number, number], b: [number, number]) => Math.min(a[1], b[1]) > Math.max(a[0], b[0]);
+    for (let i = col.length - 1; i >= 0; i--) {
+      const c = col[i], span = xSpan(c);
+      let bottom = h - 4;
+      if (blocked && crossX(span, [blocked.x, blocked.x + blocked.w]) && c.top + c.h > blocked.y - 4) bottom = Math.min(bottom, blocked.y - 4);
+      const next = col[i + 1];
+      if (next && crossX(span, xSpan(next))) bottom = Math.min(bottom, next.top - 4);
+      if (c.top + c.h > bottom) c.top = Math.max(4, bottom - c.h);
     }
   }
   for (const c of placed) {
@@ -137,13 +142,13 @@ function extension(p: Pt, a: Pt): [Pt, Pt] | null {
   return [[p[0] + ux * 3, p[1] + uy * 3], [a[0] + ux * 5, a[1] + uy * 5]];
 }
 
-export function AnnotationOverlay({ data, width, height }: { data: ScreenAnnotations | null; width: number; height: number }) {
+export function AnnotationOverlay({ data, width, height, blocked }: { data: ScreenAnnotations | null; width: number; height: number; /** Part of the view covered by controls: labels stay out of it. */ blocked?: Rect }) {
   if (!data || width < 2) return null;
   const dims = data.dims.filter((d) => d.opacity > 0.02 && Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) > 28);
   // small views (phones) show callout names only; the detail would cover the model
   const compact = width < COMPACT_BELOW;
   const shown = data.callouts.filter((c) => c.opacity > 0.02).map((c) => (compact ? { ...c, detail: undefined } : c));
-  const callouts = layoutCallouts(shown, data.centre, width, height, dims.map(dimLabelRect));
+  const callouts = layoutCallouts(shown, data.centre, width, height, dims.map(dimLabelRect), blocked);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>

@@ -1,4 +1,5 @@
 import { Template } from '../Template';
+import { panelDoorAnnotations } from '../modelAnnotations';
 import { cutListFromModel, placePart, worldBox } from '../assembly';
 import {
   AssemblyModel,
@@ -75,6 +76,11 @@ export class PanelDoor implements Template {
   }
 
   model(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
+    const m = this.buildModel(inputs, selects);
+    return { ...m, annotations: panelDoorAnnotations(m) };
+  }
+
+  private buildModel(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
     const v = resolveInputs(this.inputs, inputs);
     const { H, W, D } = v;
     const {

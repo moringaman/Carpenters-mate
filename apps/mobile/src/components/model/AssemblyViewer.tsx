@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber/native";
 import * as THREE from "three";
 import { boardMesh, partDimensions, rotate, worldBox } from "@carpenters-mate/geometry-engine";
 import type { AssemblyModel, CameraPreset, Dimension, Feature, ModelAnnotations, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
-import { AnnotationOverlay, AnnotationSet, Pt, ScreenAnnotations, rangeOpacity } from "./Annotations";
+import { AnnotationOverlay, AnnotationSet, Pt, Rect, ScreenAnnotations, rangeOpacity } from "./Annotations";
 
 /** mm → scene units (metres). */
 const S = 0.001;
@@ -121,6 +121,8 @@ type Props = {
   annotations?: ModelAnnotations | null;
   /** Show the sizes of the selected part. */
   measureSelected?: boolean;
+  /** Part of the view (px) covered by controls, kept clear of labels. */
+  blocked?: Rect;
   onSelect?: (id: string | null) => void;
   /** Angle (degrees) applied to parts flagged `tilt`, e.g. louvres: 0 = open. */
   tiltAngle?: number;
@@ -365,7 +367,7 @@ export const AssemblyViewer = forwardRef<ViewerHandle, Props>(function AssemblyV
           />
         )}
       </Canvas>
-      {annotationSets.length > 0 && <AnnotationOverlay data={screen} width={viewSize.w} height={viewSize.h} />}
+      {annotationSets.length > 0 && <AnnotationOverlay data={screen} width={viewSize.w} height={viewSize.h} blocked={props.blocked} />}
     </View>
   );
 });
