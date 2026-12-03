@@ -39,7 +39,7 @@ export function BeforeYouStart({ items }: { items: string[] }) {
 }
 
 /** The beginner detail for one step: why, marking out, what to do, checks, safety, mistakes and the words it uses. */
-export function StepGuideDetail({ step, top, dimensions }: { step: BuildStep; top?: React.ReactNode; dimensions?: React.ReactNode }) {
+export function StepGuideDetail({ step, top, settingOut, dimensions }: { step: BuildStep; top?: React.ReactNode; settingOut?: React.ReactNode; dimensions?: React.ReactNode }) {
   const { colors, spacing, radii } = useTheme();
   const g = step.guide;
   const [showTerms, setShowTerms] = useState(false);
@@ -54,6 +54,7 @@ export function StepGuideDetail({ step, top, dimensions }: { step: BuildStep; to
           <Numbered items={g.markingOut} />
         </Block>
       )}
+      {settingOut}
       <Block title="What to do">
         <Numbered items={g.how} />
       </Block>

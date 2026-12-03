@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar, useWindowDimensions } from "react-native";
 import { RouteProp, useNavigation } from "@react-navigation/native";
-import { BoxSashWindow, Bookcase, Cabinet, KitchenBaseUnit, PanelDoor, PlantationShutter, cutLength, cutListFromModel } from "@carpenters-mate/geometry-engine";
+import { BoxSashWindow, Bookcase, Cabinet, KitchenBaseUnit, PanelDoor, PlantationShutter, cutLength, cutListFromModel, stepSettingOut } from "@carpenters-mate/geometry-engine";
 import { InputError, validateInputs } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
 import type { AssemblyModel, CameraPreset, CutPart, Feature, PartInstance, Vec3 } from "@carpenters-mate/shared-types";
@@ -108,8 +108,12 @@ export default function ModelScreen({ route }: Props) {
   /** Part the camera is framed on ("Zoom to part"); followed as the model explodes. */
   const [framedId, setFramedId] = useState<string | null>(null);
   /** Viewer toggles: dimension lines, and labelled callouts. */
-  const [showSizes, setShowSizes] = useState(false);
+  const [showModelSizes, setShowModelSizes] = useState(false);
+  /** In the build steps the setting out is drawn on the parts from the start. */
+  const [showStepSizes, setShowStepSizes] = useState(true);
   const [showLabels, setShowLabels] = useState(false);
+  /** Where the explode panel sits over the 3D view, so labels keep out from under it. */
+  const [panelRect, setPanelRect] = useState<{ x: number; y: number; w: number; h: number } | undefined>();
 
   // Pricing follows the live model: the same cut list as the Cut list tab, the
   // same materials (and the species select) as the Cost and Shopping tabs.
@@ -130,6 +134,8 @@ export default function ModelScreen({ route }: Props) {
   const steps = model?.steps ?? [];
   useEffect(() => { if (stepIdx > 0 && stepIdx >= steps.length) setStepIdx(Math.max(0, steps.length - 1)); }, [steps.length]);
   const inSteps = tab === "steps" && steps.length > 0;
+  const showSizes = inSteps ? showStepSizes : showModelSizes;
+  const setShowSizes = (on: boolean) => (inSteps ? setShowStepSizes(on) : setShowModelSizes(on));
   const step = inSteps ? steps[stepIdx] : undefined;
 
   const goPreset = (p: CameraPreset, focus?: Vec3) => { setPreset(p); setFramedId(null); viewer.current?.setPreset(p, focus); };
@@ -153,9 +159,18 @@ export default function ModelScreen({ route }: Props) {
     const o = explodeOffset(near, explode, twoStage);
     return [f[0] + o[0], f[1] + o[1], f[2] + o[2]];
   };
-  useEffect(() => { if (step) goPreset(step.camera, stepFocus()); }, [step?.n]);
+  // a step with setting out is framed on the parts that carry it, close enough to read the measurements
+  const setOutIds = () => (showSizes && model && step ? stepSettingOut(model, step).parts.map((p) => p.partId) : []);
+  useEffect(() => {
+    if (!step) return;
+    goPreset(step.camera, stepFocus());
+    const ids = setOutIds();
+    // lifted clear of the Explode panel along the bottom of the view
+    if (ids.length) viewer.current?.frameParts(ids, { lift: 0.25 });
+  }, [step?.n, showSizes]);
   useEffect(() => {
     if (framedId) frameTarget(framedId, true);
+    else if (setOutIds().length) viewer.current?.frameParts(setOutIds(), { keepDistance: true, lift: 0.25 });
     else if (step?.focus) viewer.current?.setPreset(step.camera, stepFocus());
   }, [explode]);
 
@@ -179,6 +194,13 @@ export default function ModelScreen({ route }: Props) {
     if (!a || inSteps || (!showSizes && !showLabels)) return null;
     return { dimensions: showSizes ? a.dimensions : [], callouts: showLabels ? a.callouts : [] };
   }, [model, inSteps, showSizes, showLabels]);
+
+  /** Where each joint and cut goes on this step's parts, for marking out. */
+  const setOut = useMemo(() => (model && step ? stepSettingOut(model, step) : null), [model, step]);
+  const stepDimensions = useMemo(
+    () => (step ? [...step.dimensions, ...(showSizes && setOut ? setOut.dimensions : [])] : undefined),
+    [step, setOut, showSizes],
+  );
 
   const selected = model?.parts.find((p) => p.id === selectedId) ?? null;
   const panelScroll = useRef<ScrollView>(null);
@@ -234,9 +256,10 @@ export default function ModelScreen({ route }: Props) {
           highlightIds={highlightIds}
           fadedIds={fadedIds}
           hiddenIds={hiddenIds}
-          dimensions={step?.dimensions}
+          dimensions={stepDimensions}
           annotations={annotations}
           measureSelected={showSizes && !inSteps}
+          blocked={panelRect}
           onSelect={onSelect}
           tiltAngle={tilt * MAX_TILT}
           onZoomChange={setZoom}
@@ -270,11 +293,11 @@ export default function ModelScreen({ route }: Props) {
           Drag to orbit · pinch or double-tap to zoom · two fingers to pan · tap a part
         </Text>
       </View>
-      <View style={[styles.overlayBottom, { margin: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, borderRadius: radii.xl, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassBorder, ...shadows.md }]}>
-        {model.annotations && !inSteps && (
+      <View onLayout={(e) => { const l = e.nativeEvent.layout; setPanelRect({ x: l.x, y: l.y, w: l.width, h: l.height }); }} style={[styles.overlayBottom, { margin: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, borderRadius: radii.xl, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassBorder, ...shadows.md }]}>
+        {(model.annotations || inSteps) && (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginBottom: spacing.sm }}>
             <ToggleChip label="Measurements" icon="↔" on={showSizes} onPress={() => setShowSizes(!showSizes)} />
-            <ToggleChip label="Labels" icon="◉" on={showLabels} onPress={() => setShowLabels(!showLabels)} />
+            {model.annotations && !inSteps && <ToggleChip label="Labels" icon="◉" on={showLabels} onPress={() => setShowLabels(!showLabels)} />}
           </View>
         )}
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" }}>
@@ -402,6 +425,22 @@ export default function ModelScreen({ route }: Props) {
       {step.dimensions.map((d, i) => <Text key={i} style={styles.li}>• {d.label} mm</Text>)}
     </Section>
   );
+  const stepSetOut = setOut && setOut.parts.length > 0 && (
+    <Section title="Setting out">
+      <Text style={[styles.li, { color: colors.textSecondary }]}>
+        Measured from the ends, edges and faces as you see them in the model.{showSizes ? "" : " Turn on Measurements to see them on the parts."}
+      </Text>
+      {setOut.parts.map((p) => (
+        <View key={p.partId} style={{ marginTop: 6 }}>
+          <Text style={{ fontWeight: "700", color: colors.text, marginBottom: 2 }}>
+            {p.name}{p.qty > 1 ? ` ×${p.qty}` : ""}
+            {p.mirrored ? <Text style={{ fontWeight: "500", color: colors.textSecondary }}>  (made as a handed pair: mirror the other)</Text> : null}
+          </Text>
+          {p.lines.map((l, i) => <Text key={i} style={styles.li}>• {l}</Text>)}
+        </View>
+      ))}
+    </Section>
+  );
   const stepTools = step && (
     <Section title={beginner ? "You will need" : "Tools"}>
       <Text style={styles.li}>{step.tools.join(" · ")}</Text>
@@ -429,12 +468,13 @@ export default function ModelScreen({ route }: Props) {
       {beginner && stepIdx === 0 && !!model.beforeYouStart?.length && <BeforeYouStart items={model.beforeYouStart} />}
       {beginner ? (
         <>
-          <StepGuideDetail step={step} top={<>{stepTools}{stepParts}</>} dimensions={stepDims} />
+          <StepGuideDetail step={step} top={<>{stepTools}{stepParts}</>} settingOut={stepSetOut} dimensions={stepDims} />
           {stepJoints}
         </>
       ) : (
         <>
           {stepParts}
+          {stepSetOut}
           {stepJoints}
           {stepDims}
           {stepTools}

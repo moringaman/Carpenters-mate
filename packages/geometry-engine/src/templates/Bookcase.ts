@@ -1,4 +1,5 @@
 import { Template } from '../Template';
+import { bookcaseAnnotations } from '../modelAnnotations';
 import { cutListFromModel, placePart, Orientation } from '../assembly';
 import {
   AssemblyModel,
@@ -85,6 +86,11 @@ export class Bookcase implements Template {
   }
 
   model(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
+    const m = this.buildModel(inputs, selects);
+    return { ...m, annotations: bookcaseAnnotations(m) };
+  }
+
+  private buildModel(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
     const v = resolveInputs(this.inputs, inputs);
     const { H, W, D, timberThickness: t, skirtHeight: skH, platformHeight: P } = v;
     const {

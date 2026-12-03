@@ -56,11 +56,55 @@ const COMPACT_BELOW = 600;
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
-/** Where a dimension's label sits: centred on its line. */
-function dimLabelRect(d: ScreenDim): Rect {
-  const mx = (d.a[0] + d.b[0]) / 2, my = (d.a[1] + d.b[1]) / 2;
+/** Where a dimension's label sits: at fraction `t` along its line. */
+function dimLabelRect(d: ScreenDim, t = 0.5): Rect {
+  const mx = d.a[0] + (d.b[0] - d.a[0]) * t, my = d.a[1] + (d.b[1] - d.a[1]) * t;
   const w = textWidth(d.label, 12) - 6;
   return { x: mx - w / 2, y: my - 11, w, h: 22 };
+}
+
+/** A short dimension's label sits just past one end of its line, clear of the arrows. */
+function besideRect(d: ScreenDim, end: 0 | 1): Rect {
+  const w = textWidth(d.label, 12) - 6;
+  const len = Math.max(1, Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]));
+  const ux = (d.b[0] - d.a[0]) / len, uy = (d.b[1] - d.a[1]) / len;
+  // how far along the line the label's half-size reaches, so it starts just past the arrow
+  const reach = Math.abs(ux) * w / 2 + Math.abs(uy) * 11 + 6;
+  const [px, py] = end ? [d.b[0] + ux * reach, d.b[1] + uy * reach] : [d.a[0] - ux * reach, d.a[1] - uy * reach];
+  return { x: px - w / 2, y: py - 11, w, h: 22 };
+}
+
+/** Lines shorter than this (px) carry their label beside them, not on them. */
+const SHORT = 60;
+
+const overlaps = (a: Rect, b: Rect, pad = 2) =>
+  a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
+
+/** Spots along a dimension line a label may sit, middle first. */
+const LABEL_SPOTS = [0.5, 0.35, 0.65, 0.22, 0.78, 0.12, 0.88];
+
+export type PlacedDim = ScreenDim & { label_: Rect };
+
+/**
+ * Give each dimension's label a spot along its line where it overlaps no
+ * other label, keeps on screen and out from under the controls. Dimensions
+ * come most important first; one with no free spot is left out, so what is
+ * drawn can always be read.
+ */
+export function layoutDims(dims: ScreenDim[], w: number, h: number, blocked?: Rect): PlacedDim[] {
+  const placed: PlacedDim[] = [];
+  for (const d of dims) {
+    const short = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) < SHORT;
+    const spots: Rect[] = short ? [besideRect(d, 1), besideRect(d, 0)] : LABEL_SPOTS.map((t) => dimLabelRect(d, t));
+    for (const r of spots) {
+      if (r.x < 2 || r.y < 2 || r.x + r.w > w - 2 || r.y + r.h > h - 2) continue;
+      if (blocked && overlaps(r, blocked, 0)) continue;
+      if (placed.some((p) => overlaps(r, p.label_))) continue;
+      placed.push({ ...d, label_: r });
+      break;
+    }
+  }
+  return placed;
 }
 
 type PlacedCallout = ScreenCallout & { elbow: Pt; end: Pt; side: 1 | -1; top: number; w: number; h: number };
@@ -69,7 +113,7 @@ type PlacedCallout = ScreenCallout & { elbow: Pt; end: Pt; side: 1 | -1; top: nu
  * Put each callout's label out from the middle of the model, beside the point
  * it marks, then push labels on the same side apart so none overlap.
  */
-export function layoutCallouts(callouts: ScreenCallout[], centre: Pt, w: number, h: number, obstacles: Rect[] = []): PlacedCallout[] {
+export function layoutCallouts(callouts: ScreenCallout[], centre: Pt, w: number, h: number, obstacles: Rect[] = [], blocked?: Rect): PlacedCallout[] {
   const placed = callouts.map((c): PlacedCallout => {
     let dx = c.p[0] - centre[0], dy = c.p[1] - centre[1];
     const len = Math.hypot(dx, dy);
@@ -101,11 +145,16 @@ export function layoutCallouts(callouts: ScreenCallout[], centre: Pt, w: number,
       const minTop = prev.top + prev.h + 4;
       if (cur.top < minTop) cur.top = minTop;
     }
-    // keep the column on screen: if it runs off the bottom, slide it up
-    const last = col[col.length - 1];
-    if (last && last.top + last.h > h - 4) {
-      const shift = last.top + last.h - (h - 4);
-      col.forEach((c) => { c.top = Math.max(4, c.top - shift); });
+    // keep the column on screen and clear of the controls panel: walk up from the bottom
+    const xSpan = (c: PlacedCallout): [number, number] => (side === 1 ? [c.end[0], c.end[0] + c.w] : [c.end[0] - c.w, c.end[0]]);
+    const crossX = (a: [number, number], b: [number, number]) => Math.min(a[1], b[1]) > Math.max(a[0], b[0]);
+    for (let i = col.length - 1; i >= 0; i--) {
+      const c = col[i], span = xSpan(c);
+      let bottom = h - 4;
+      if (blocked && crossX(span, [blocked.x, blocked.x + blocked.w]) && c.top + c.h > blocked.y - 4) bottom = Math.min(bottom, blocked.y - 4);
+      const next = col[i + 1];
+      if (next && crossX(span, xSpan(next))) bottom = Math.min(bottom, next.top - 4);
+      if (c.top + c.h > bottom) c.top = Math.max(4, bottom - c.h);
     }
   }
   for (const c of placed) {
@@ -137,13 +186,13 @@ function extension(p: Pt, a: Pt): [Pt, Pt] | null {
   return [[p[0] + ux * 3, p[1] + uy * 3], [a[0] + ux * 5, a[1] + uy * 5]];
 }
 
-export function AnnotationOverlay({ data, width, height }: { data: ScreenAnnotations | null; width: number; height: number }) {
+export function AnnotationOverlay({ data, width, height, blocked }: { data: ScreenAnnotations | null; width: number; height: number; /** Part of the view covered by controls: labels stay out of it. */ blocked?: Rect }) {
   if (!data || width < 2) return null;
-  const dims = data.dims.filter((d) => d.opacity > 0.02 && Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) > 28);
+  const dims = layoutDims(data.dims.filter((d) => d.opacity > 0.02 && Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) > 8), width, height, blocked);
   // small views (phones) show callout names only; the detail would cover the model
   const compact = width < COMPACT_BELOW;
   const shown = data.callouts.filter((c) => c.opacity > 0.02).map((c) => (compact ? { ...c, detail: undefined } : c));
-  const callouts = layoutCallouts(shown, data.centre, width, height, dims.map(dimLabelRect));
+  const callouts = layoutCallouts(shown, data.centre, width, height, dims.map((d) => d.label_), blocked);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
@@ -170,7 +219,7 @@ export function AnnotationOverlay({ data, width, height }: { data: ScreenAnnotat
       </Svg>
       {dims.map((d) => {
         const t = TONES[d.tone];
-        const mx = (d.a[0] + d.b[0]) / 2, my = (d.a[1] + d.b[1]) / 2;
+        const mx = d.label_.x + d.label_.w / 2, my = d.label_.y + 11;
         return (
           <View key={`l-${d.key}`} style={[styles.dimWrap, { left: mx - 110, top: my - 11, opacity: d.opacity }]}>
             <Text numberOfLines={1} style={[styles.dimText, { color: t.text, backgroundColor: t.bg, borderColor: t.line }]}>{d.label}</Text>

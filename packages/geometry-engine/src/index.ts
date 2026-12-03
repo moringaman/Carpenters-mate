@@ -20,3 +20,5 @@ export type { GlazingSpec } from './glazing';
 export { CHECK, GLOSSARY, SAFETY, beforeYouStart, carcassJoinGuide, finishSteps, frameJoinGuide, guide, termsIn } from './guidance';
 export type { JoinGuideOpts } from './guidance';
 export { APART, SUBASSEMBLIES_OUT, TOGETHER, boxDimensions, calloutOn, partDimensions, pointOn } from './annotations';
+export { partSettingOut, stepSettingOut } from './settingout';
+export type { PartSettingOut, StepSettingOut } from './settingout';

@@ -1,4 +1,5 @@
 import { Template } from '../Template';
+import { plantationShutterAnnotations } from '../modelAnnotations';
 import { cutListFromModel, placePart, Orientation } from '../assembly';
 import {
   AssemblyModel,
@@ -110,6 +111,11 @@ export class PlantationShutter implements Template {
   }
 
   model(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
+    const m = this.buildModel(inputs, selects);
+    return { ...m, annotations: plantationShutterAnnotations(m) };
+  }
+
+  private buildModel(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
     const v = resolveInputs(this.inputs, inputs);
     const { W, H, frameDepth: fd, stileWidth: sw, railWidth: rw, panelThickness: pt, midRailHeight: mid } = v;
     const layout = (selects?.layout as ShutterLayout) in PANELS ? (selects.layout as ShutterLayout) : 'double';

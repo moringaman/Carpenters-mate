@@ -1,4 +1,5 @@
 import { Template } from '../Template';
+import { cabinetAnnotations } from '../modelAnnotations';
 import { cutListFromModel, placePart, Orientation } from '../assembly';
 import {
   AssemblyModel,
@@ -81,6 +82,11 @@ export class Cabinet implements Template {
   }
 
   model(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
+    const m = this.buildModel(inputs, selects);
+    return { ...m, annotations: cabinetAnnotations(m) };
+  }
+
+  private buildModel(inputs: Record<string, number>, selects: Record<string, string>): AssemblyModel {
     const v = resolveInputs(this.inputs, inputs);
     const { H, W, D, timberThickness: t } = v;
     const {
