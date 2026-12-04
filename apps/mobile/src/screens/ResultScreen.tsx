@@ -11,7 +11,7 @@ import {
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp } from "@react-navigation/native";
 
-import { BuildResult, CutPart, BaseTemplate } from "../types";
+import { BuildResult, CutPart } from "../types";
 import { BoxSashWindow, Bookcase, Cabinet, KitchenBaseUnit, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
 
@@ -38,7 +38,6 @@ const TEMPLATE_NAMES: Record<string, string> = {
 
 type RootStackParamList = {
   Home: undefined;
-  Editor: { template?: BaseTemplate };
   Result: BuildResult;
   Model: { templateId?: string; inputs?: Record<string, number>; selects?: Record<string, string> } | undefined;
 };

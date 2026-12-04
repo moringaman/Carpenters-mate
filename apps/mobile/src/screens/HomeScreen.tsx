@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import {
   View,
   Text,
@@ -13,13 +13,11 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import { BoxSashWindow, Bookcase, Cabinet, KitchenBaseUnit, PanelDoor, PlantationShutter } from "@carpenters-mate/geometry-engine";
 import type { Template } from "@carpenters-mate/geometry-engine";
-import { BaseTemplate } from "../types";
 import { colors, gradients, radii, shadows } from "../theme";
-import { Backdrop, Gradient, Heading, HatchedProgress, PillTabs, Stat } from "../components/ui";
+import { Backdrop, Gradient, Heading } from "../components/ui";
 
 type RootStackParamList = {
   Home: undefined;
-  Editor: { template: BaseTemplate };
   Result: any;
   Model: { templateId?: string } | undefined;
 };
@@ -33,9 +31,6 @@ const iconFor = (id: string) =>
 
 // Template metadata comes straight from the geometry engine (single source of truth).
 const engineTemplates: Template[] = [new BoxSashWindow(), new Bookcase(), new Cabinet(), new KitchenBaseUnit(), new PanelDoor(), new PlantationShutter()];
-const templates: BaseTemplate[] = engineTemplates.map(
-  ({ id, name, description, inputs, selects, defaults }) => ({ id, name, description, inputs, selects, defaults })
-);
 
 /** Short card blurbs; a design without one falls back to its description. */
 const BLURBS: Record<string, string> = {
@@ -46,18 +41,17 @@ const BLURBS: Record<string, string> = {
   bookcase: "Platform, shelves, face frame and skirting",
 };
 
-// Every design that builds a 3D model gets a 3D card, so new models show up here automatically.
-const FEATURED = engineTemplates
-  .filter((t) => typeof t.model === "function")
+// One card per design; each opens one page with its 3D model and 2D plan.
+const DESIGNS = engineTemplates
   .map((t) => [t.id, t.name, iconFor(t.id), BLURBS[t.id] ?? t.description] as const);
 
 export default function HomeScreen({ navigation }: Props) {
   const { width } = useWindowDimensions();
   const wide = width >= 900;
-  const cols = width >= 1100 ? 3 : width >= 700 ? 2 : 1;
-  const totalParams = templates.reduce((n, t) => n + t.inputs.length, 0);
-  // 3D models and 2D plans sit on separate tabs so the screen doesn't stack both lists.
-  const [section, setSection] = useState<"3d" | "2d">("3d");
+  // every design fits above the fold: three across on a tablet in landscape, two on a smaller one
+  const cols = width >= 1000 ? 3 : width >= 640 ? 2 : 1;
+  // phones: slim one-line rows so all six still fit on the first screen
+  const slim = cols === 1;
 
   return (
     <Backdrop>
@@ -75,84 +69,33 @@ export default function HomeScreen({ navigation }: Props) {
             </View>
           </View>
 
-          <Heading light="Plan, cut and" bold="build to size" size={wide ? 44 : 34} style={{ marginBottom: 6 }} />
-          <Text style={styles.lede}>Pick a design, enter your sizes and get a 3D model, cut list, costs and build steps.</Text>
+          <Heading light="Plan, cut and" bold="build to size" size={wide ? 38 : 30} style={{ marginBottom: 4 }} />
+          <Text style={styles.lede}>Pick a design, enter your sizes and get a 3D model, a 2D plan, cut list, costs and build steps.</Text>
 
-          <PillTabs
-            tabs={[
-              { id: "3d", label: "3D models", badge: FEATURED.length },
-              { id: "2d", label: "2D plans", badge: templates.length },
-            ] as { id: "3d" | "2d"; label: string; badge: number }[]}
-            value={section}
-            onChange={(id) => setSection(id as "3d" | "2d")}
-            style={{ marginBottom: 20 }}
-          />
-
-          {section === "3d" && (
-          <View style={[styles.heroRow, { flexDirection: wide ? "row" : "column" }]}>
-            <View style={[styles.hero, wide && { flex: 0.9 }]}>
-              <Gradient colors={["rgba(255,255,255,0.95)", "rgba(255,255,255,0.7)", "rgba(246,217,196,0.85)", "rgba(242,193,78,0.55)"]} locations={[0, 0.45, 0.8, 1]} style={StyleSheet.absoluteFill} />
-              <Text style={styles.heroLabel}>3D build plans</Text>
-              <Stat value={FEATURED.length} unit={`of ${templates.length}`} size="xl" />
-              <Text style={styles.heroCaption}>designs have a full 3D model with exploded view and step-by-step build.</Text>
-              <HatchedProgress value={FEATURED.length / templates.length} height={16} style={{ marginTop: 18 }} />
-              <View style={styles.heroStats}>
-                <Stat value={templates.length} label="Designs" size="md" />
-                <Stat value={totalParams} label="Adjustable sizes" size="md" />
-              </View>
-            </View>
-
-            <View style={[{ gap: 14 }, wide && { flex: 1.1 }]}>
-              {FEATURED.map(([id, title, icon, blurb]) => (
+          <View style={styles.grid}>
+            {DESIGNS.map(([id, title, icon, blurb]) => (
+              <View key={id} style={{ width: `${100 / cols}%`, padding: slim ? 5 : 7 }}>
                 <TouchableOpacity
-                  key={id}
-                  style={[styles.card, styles.featureCard]}
+                  style={[styles.card, styles.designCard, slim && styles.slimCard]}
                   activeOpacity={0.85}
                   onPress={() => navigation.navigate("Model", { templateId: id })}
+                  accessibilityLabel={`Open ${title}`}
                 >
-                  <Gradient colors={gradients.peach} direction="diagonal" style={styles.cardIcon}>
-                    <Text style={styles.cardIconText}>{icon}</Text>
+                  <Gradient colors={gradients.peach} direction="diagonal" style={[styles.cardIcon, slim && styles.slimIcon]}>
+                    <Text style={[styles.cardIconText, slim && { fontSize: 22 }]}>{icon}</Text>
                   </Gradient>
                   <View style={styles.cardContent}>
-                    <Text style={styles.cardTitle}>{title}</Text>
-                    <Text style={styles.cardDesc}>{blurb} · orbit, explode, tap parts for sizes</Text>
+                    <Text style={styles.cardTitle} numberOfLines={1}>{title}</Text>
+                    <Text style={styles.cardDesc} numberOfLines={slim ? 1 : 2}>{blurb}</Text>
+                    {!slim && <View style={styles.chip3d}><Text style={styles.chip3dText}>3D · 2D</Text></View>}
                   </View>
-                  <View style={styles.chip3d}><Text style={styles.chip3dText}>3D</Text></View>
                   <View style={styles.arrowBtn}>
                     <Text style={styles.arrowText}>↗</Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-          )}
-
-          {section === "2d" && (
-          <>
-          <Text style={styles.sectionTitle}>Cut lists and build plans · all designs</Text>
-          <View style={styles.grid}>
-            {templates.map((template) => (
-              <View key={template.id} style={{ width: `${100 / cols}%`, padding: 7 }}>
-                <TouchableOpacity
-                  style={[styles.card, styles.gridCard]}
-                  activeOpacity={0.85}
-                  onPress={() => navigation.navigate("Editor", { template })}
-                >
-                  <View style={styles.gridTop}>
-                    <View style={styles.cardIconSmall}><Text style={{ fontSize: 24 }}>{iconFor(template.id)}</Text></View>
-                    <View style={styles.roundBtn}><Text style={styles.roundBtnText}>↗</Text></View>
-                  </View>
-                  <Text style={styles.cardTitle}>{template.name}</Text>
-                  <Text style={styles.cardDesc} numberOfLines={2}>{template.description}</Text>
-                  <View style={styles.cardMeta}>
-                    <Text style={styles.cardMetaText}>{template.inputs.filter((i) => !i.advanced).length} sizes</Text>
                   </View>
                 </TouchableOpacity>
               </View>
             ))}
           </View>
-          </>
-          )}
         </ScrollView>
       </SafeAreaView>
     </Backdrop>
@@ -161,13 +104,13 @@ export default function HomeScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   content: { padding: 24, paddingTop: 20, paddingBottom: 48 },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 28 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 18 },
   brand: { flexDirection: "row", alignItems: "center", gap: 12 },
   brandMark: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   brandMarkText: { color: "#fff", fontWeight: "800", fontSize: 15, letterSpacing: 0.5 },
   brandName: { fontSize: 17, fontWeight: "800", color: colors.text },
   brandSub: { fontSize: 13, color: colors.textSecondary },
-  lede: { fontSize: 16, color: colors.textSecondary, maxWidth: 560, lineHeight: 23, marginBottom: 24 },
+  lede: { fontSize: 16, color: colors.textSecondary, maxWidth: 560, lineHeight: 23, marginBottom: 18 },
   heroRow: { gap: 16, marginBottom: 32 },
   hero: {
     borderRadius: radii.xl, padding: 28, overflow: "hidden",
@@ -188,13 +131,15 @@ const styles = StyleSheet.create({
     borderColor: colors.glassBorder,
     ...shadows.card,
   },
-  featureCard: { flexDirection: "row", alignItems: "center", flex: 1 },
+  designCard: { flexDirection: "row", alignItems: "center", minHeight: 128 },
+  slimCard: { minHeight: 0, paddingVertical: 12, paddingHorizontal: 14 },
+  slimIcon: { width: 44, height: 44, borderRadius: 22, marginRight: 12 },
   cardIcon: { width: 60, height: 60, borderRadius: 30, justifyContent: "center", alignItems: "center", marginRight: 16 },
   cardIconText: { fontSize: 28 },
   cardContent: { flex: 1 },
   cardTitle: { fontSize: 18, fontWeight: "600", color: colors.text, marginBottom: 3, letterSpacing: -0.2 },
   cardDesc: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
-  chip3d: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full, backgroundColor: colors.peach[200], marginHorizontal: 12 },
+  chip3d: { alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full, backgroundColor: colors.peach[200], marginTop: 8 },
   chip3dText: { fontSize: 12, fontWeight: "800", color: colors.primary[700] },
   arrowBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, ...shadows.sm },
   arrowText: { color: colors.text, fontSize: 18, fontWeight: "600" },
