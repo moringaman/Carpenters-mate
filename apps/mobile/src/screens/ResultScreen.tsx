@@ -21,6 +21,8 @@ import { useTheme } from "../theme";
 import { Backdrop, Button, Card, SectionHeader, EmptyState, Heading, HatchedProgress, IconButton, PillTabs, Stat } from "../components/ui";
 import TimberPriceCard, { useMaterials } from "../components/TimberPriceCard";
 import ShoppingListCard from "../components/ShoppingListCard";
+import CutListPrintBar, { TickBox } from "../components/CutListPrintBar";
+import { useCutSelection } from "../hooks/useCutSelection";
 
 /** mm to one decimal place, as the cut list shows them. */
 const fmt = (n: number) => `${Math.round(n * 10) / 10}`;
@@ -62,6 +64,9 @@ export default function ResultScreen({ navigation, route }: Props) {
   const materials = useMaterials(selects?.woodSpecies || "pine");
 
   const templateName = TEMPLATE_NAMES[templateId] ?? templateId;
+  // which parts go on the printed cut list for the timber yard, and how many units
+  const selection = useCutSelection(cutList);
+  const { units } = selection;
 
   const solidParts = cutList.filter((p) => p.category === "solid");
   const sheetParts = cutList.filter((p) => p.category === "sheet");
@@ -87,9 +92,20 @@ export default function ResultScreen({ navigation, route }: Props) {
     </>
   );
 
-  const renderPartRow = (part: CutPart) => (
-    <Card key={part.id} variant="default" style={{ marginBottom: spacing.sm, paddingVertical: 14, borderRadius: radii.lg }}>
+  const renderPartRow = (part: CutPart) => {
+    const on = selection.isSelected(part);
+    return (
+    <TouchableOpacity
+      key={part.id}
+      activeOpacity={0.8}
+      onPress={() => selection.toggle(part)}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={`${part.name}: ${on ? "on" : "off"} the printed cut list`}
+    >
+    <Card variant="default" style={{ marginBottom: spacing.sm, paddingVertical: 14, borderRadius: radii.lg, opacity: on ? 1 : 0.5 }}>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <TickBox on={on} />
         <View
           style={{
             backgroundColor: colors.peach[200],
@@ -108,7 +124,7 @@ export default function ResultScreen({ navigation, route }: Props) {
               fontWeight: typography.fontWeight.bold,
             }}
           >
-            {part.qty}×
+            {part.qty * units}×
           </Text>
         </View>
         <View style={{ flex: 1 }}>
@@ -153,13 +169,23 @@ export default function ResultScreen({ navigation, route }: Props) {
         )}
       </View>
     </Card>
-  );
+    </TouchableOpacity>
+    );
+  };
 
   const renderGroup = (title: string, parts: CutPart[]) => {
     if (parts.length === 0) return null;
     return (
       <View key={title} style={{ marginBottom: spacing.md }}>
-        <SectionHeader title={title} count={parts.length} />
+        <SectionHeader
+          title={title}
+          count={parts.length}
+          action={
+            parts.every(selection.isSelected)
+              ? { label: "Untick all", onPress: () => selection.setMany(parts, false) }
+              : { label: "Tick all", onPress: () => selection.setMany(parts, true) }
+          }
+        />
         {parts.map(renderPartRow)}
       </View>
     );
@@ -194,6 +220,8 @@ export default function ResultScreen({ navigation, route }: Props) {
               description="Run a calculation to see your cut list"
             />
           ) : (
+            <>
+            <CutListPrintBar title={templateName} parts={cutList} selection={selection} species={selects?.woodSpecies} />
             <View style={{ flexDirection: wide ? "row" : "column", gap: spacing.lg, alignItems: "flex-start" }}>
               <View style={{ flex: wide ? 1 : undefined, alignSelf: "stretch" }}>
                 {renderGroup("Solid", solidParts)}
@@ -206,6 +234,7 @@ export default function ResultScreen({ navigation, route }: Props) {
                 </View>
               )}
             </View>
+            </>
           ))}
 
         {activeTab === "shopping" && <ShoppingListCard cutList={cutList} title={templateName} materials={materials} />}

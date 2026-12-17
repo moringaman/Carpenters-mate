@@ -17,6 +17,8 @@ import { useTheme } from "../theme";
 import { Gradient, Heading, HatchedProgress, IconButton, PillTabs } from "../components/ui";
 import TimberPriceCard, { useMaterials } from "../components/TimberPriceCard";
 import ShoppingListCard from "../components/ShoppingListCard";
+import CutListPrintBar, { TickBox } from "../components/CutListPrintBar";
+import { useCutSelection } from "../hooks/useCutSelection";
 import { usePricing } from "../hooks/usePricing";
 import { formatPrice } from "../utils/timberCalculator";
 
@@ -124,6 +126,8 @@ export default function ModelScreen({ route }: Props) {
   // Pricing follows the live model: the same cut list as the Cut list tab, the
   // same materials (and the species select) as the Cost and Shopping tabs.
   const cutList = useMemo<CutPart[]>(() => (model ? cutListFromModel(model) : []), [model]);
+  /** Which parts go on the printed cut list, and how many units to make. */
+  const cutSelection = useCutSelection(cutList);
   const species = selects.woodSpecies || "pine";
   const materials = useMaterials(species);
   useEffect(() => { materials.setSolid(solidMaterialForSpecies(species)); }, [species]);
@@ -512,23 +516,41 @@ export default function ModelScreen({ route }: Props) {
     </>
   );
 
-  const cut = cutListFromModel(model);
+  const cut = cutList;
   const cutTab = (
     <>
+      <CutListPrintBar
+        compact
+        title={template.name}
+        parts={cut}
+        selection={cutSelection}
+        species={selects.woodSpecies}
+        subtitle={`${model.overall.width} W × ${model.overall.height} H × ${model.overall.depth} D mm`}
+      />
       {cut.map((c) => {
         const pc = pricing.estimate ? partCost(pricing.estimate, c) : null;
+        const on = cutSelection.isSelected(c);
         return (
-          <View key={c.id} style={[styles.row, { borderColor: colors.glassBorder, backgroundColor: colors.glass }]}>
-            <Text style={{ width: 34, fontWeight: "800", color: colors.accent }}>{c.qty}×</Text>
+          <TouchableOpacity
+            key={c.id}
+            activeOpacity={0.8}
+            onPress={() => cutSelection.toggle(c)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={`${c.name}: ${on ? "on" : "off"} the printed cut list`}
+            style={[styles.row, { borderColor: colors.glassBorder, backgroundColor: colors.glass, opacity: on ? 1 : 0.5 }]}
+          >
+            <TickBox on={on} />
+            <Text style={{ width: 34, fontWeight: "800", color: colors.accent }}>{c.qty * cutSelection.units}×</Text>
             <View style={{ flex: 1 }}>
               <Text style={{ color: colors.text, fontWeight: "600" }}>{c.name}</Text>
               <Text style={{ color: colors.textSecondary, fontSize: typography.fontSize.xs }}>{c.category}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
               <Text style={{ color: colors.text, fontVariant: ["tabular-nums"] }}>{dims(c)}</Text>
-              {pc && <Text style={{ color: colors.primary[600], fontSize: typography.fontSize.xs, fontWeight: "700", fontVariant: ["tabular-nums"] }}>≈ {formatPrice(pc.each * c.qty)}</Text>}
+              {pc && <Text style={{ color: colors.primary[600], fontSize: typography.fontSize.xs, fontWeight: "700", fontVariant: ["tabular-nums"] }}>≈ {formatPrice(pc.each * c.qty * cutSelection.units)}</Text>}
             </View>
-          </View>
+          </TouchableOpacity>
         );
       })}
       <Text style={{ color: colors.textLight, marginTop: spacing.sm, fontSize: typography.fontSize.xs }}>
